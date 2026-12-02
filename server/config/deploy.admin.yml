@@ -13,9 +13,11 @@ servers:
       env-file: /home/deploy/pawlet/server/admin.env
       user: "1000:1000"
 
-# Shows the Pawlet apps as one group in Dozzle (logs.muhib.me).
+# Dozzle (logs.muhib.me): the Pawlet apps in one group.
 labels:
   dev.dozzle.group: pawlet
+  # Dozzle's display name: Kamal's container names carry the version.
+  dev.dozzle.name: pawlet-admin
 
 ssh:
   user: deploy
