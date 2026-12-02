@@ -1,0 +1,41 @@
+# The admin dashboard (ghcr.io/ahmedsadman/pawlet-admin). CI builds the image; a deploy only pulls
+# it, from server/: kamal deploy -c config/deploy.admin.yml --skip-push --version <sha>
+# Deploy it after pawletd: pawletd migrates the schema, and the admin refuses an older one.
+service: pawlet-admin
+image: ahmedsadman/pawlet-admin
+
+servers:
+  web:
+    hosts:
+      - <%= ENV.fetch("SERVER_IP") %>
+    options:
+      # All env stays on the VPS: Docker reads this file there when the container starts.
+      env-file: /home/deploy/pawlet/server/admin.env
+      user: "1000:1000"
+
+# Shows the Pawlet apps as one group in Dozzle (logs.muhib.me).
+labels:
+  dev.dozzle.group: pawlet
+
+ssh:
+  user: deploy
+
+registry:
+  server: ghcr.io
+  username: ahmedsadman
+  password:
+    - KAMAL_REGISTRY_PASSWORD
+
+builder:
+  arch: amd64
+
+proxy:
+  host: admin.pawlet.muhib.me
+  ssl: true
+  app_port: 8080
+  healthcheck:
+    path: /healthz
+
+volumes:
+  # Read-write: SQLite readers in WAL mode need the -shm file, and ban/unban write.
+  - /home/deploy/pawlet/server/data:/data

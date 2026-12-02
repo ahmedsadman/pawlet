@@ -70,7 +70,8 @@ func Load(lookup LookupEnv) (Config, error) {
 		DevSharedSecret:    get("DEV_SHARED_SECRET", ""),
 		Addr:               get("ADDR", ":8080"),
 		DatabasePath:       get("DATABASE_PATH", "/data/pawlet.db"),
-		ImageTag:           get("IMAGE_TAG", ""),
+		// Kamal sets KAMAL_VERSION to the deployed commit; IMAGE_TAG still wins when set.
+		ImageTag: get("IMAGE_TAG", get("KAMAL_VERSION", "")),
 	}
 
 	cfg.JWTSecret = []byte(get("JWT_SECRET", ""))

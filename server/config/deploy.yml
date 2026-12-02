@@ -1,0 +1,45 @@
+# pawletd (ghcr.io/ahmedsadman/pawlet-server). CI builds the image; a deploy only pulls it, from
+# server/: kamal deploy -c config/deploy.yml --skip-push --version <sha>
+service: pawlet
+image: ahmedsadman/pawlet-server
+
+servers:
+  web:
+    hosts:
+      - <%= ENV.fetch("SERVER_IP") %>
+    # Docker's default stop wait (10s) is shorter than the 30s graceful shutdown plus the final
+    # counter flushes.
+    stop_timeout: 40
+    options:
+      # All env stays on the VPS: Docker reads this file there when the container starts.
+      env-file: /home/deploy/pawlet/server/.env
+      # The host user, so the bind-mounted data stays writable without sudo.
+      user: "1000:1000"
+
+# Shows the Pawlet apps as one group in Dozzle (logs.muhib.me).
+labels:
+  dev.dozzle.group: pawlet
+
+ssh:
+  user: deploy
+
+registry:
+  server: ghcr.io
+  username: ahmedsadman
+  password:
+    - KAMAL_REGISTRY_PASSWORD
+
+builder:
+  arch: amd64
+
+proxy:
+  host: pawlet.muhib.me
+  ssl: true
+  app_port: 8080
+  healthcheck:
+    path: /healthz
+
+volumes:
+  # SQLite and its WAL/SHM files, on the host for backups.
+  - /home/deploy/pawlet/server/data:/data
+  - /home/deploy/pawlet/server/service-account.json:/run/secrets/sa.json:ro
