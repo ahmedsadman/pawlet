@@ -218,8 +218,8 @@ How pawlet-admin turns these rows into the dashboard's local-model numbers is un
 pawletd upserts its effective configuration into `server_info` at startup
 (`cmd/pawletd/main.go`): daily per-install limit, burst limit, global daily cap, the model list,
 the start time (unix seconds), and the image tag. The image tag comes from the `IMAGE_TAG`
-environment variable, which `docker-compose.yml` passes through from the deploy and defaults to
-`latest`; it is empty only when pawletd runs outside compose. Key names are in
+environment variable, else `KAMAL_VERSION`, which Kamal sets to the deployed commit; under local
+compose it is `latest`, and it is empty when pawletd runs outside both. Key names are in
 `internal/store/server_info.go`.
 
 ## History

@@ -44,8 +44,8 @@ type Config struct {
 	Addr               string
 	DatabasePath       string
 	// ImageTag is the deployed image's tag, published to server_info so the
-	// admin dashboard can show what is running. Falls back to "latest" under
-	// compose; empty when pawletd runs outside compose.
+	// admin dashboard can show what is running: IMAGE_TAG, else Kamal's
+	// KAMAL_VERSION (the deployed commit); "latest" under local compose.
 	ImageTag string
 }
 

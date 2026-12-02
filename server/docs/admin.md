@@ -97,7 +97,7 @@ redeploy of the admin.
 - **Headers:** response headers include a same-origin Content-Security-Policy (with
   `object-src 'none'`), `frame-ancestors 'none'`, `X-Frame-Options: DENY`, nosniff, `no-referrer`,
   `Cross-Origin-Opener-Policy: same-origin`, and `Strict-Transport-Security` on every response,
-  so HSTS should not also be added in Caddy.
+  so HSTS should not also be added in the reverse proxy.
 - Failed logins are logged with the client address, never the submitted password.
 
 ## API

@@ -36,6 +36,9 @@ proxy:
   host: pawlet.muhib.me
   ssl: true
   app_port: 8080
+  # Classify waits for OpenRouter up to 2 minutes without streaming (internal/llm/openrouter.go);
+  # kamal-proxy's default 30s would cut slow models off with a 504.
+  response_timeout: 150
   healthcheck:
     path: /healthz
 
