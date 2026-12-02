@@ -1,10 +1,10 @@
+# Local use only: production runs on Kamal (config/deploy*.yml).
 name: pawlet
 
 services:
   pawlet:
-    # Deploys pull a prebuilt image; CI sets IMAGE_TAG to the commit SHA it
-    # pushed. `build:` stays so `docker compose up --build` still works for
-    # local development.
+    # A prebuilt image (IMAGE_TAG, default latest), or `docker compose up --build`
+    # for local development.
     image: ghcr.io/ahmedsadman/pawlet-server:${IMAGE_TAG:-latest}
     build: .
     restart: unless-stopped
@@ -16,10 +16,7 @@ services:
     # Docker's default 10s is shorter than the 30s graceful shutdown plus final
     # flushes, so a slow drain would be SIGKILLed before counters are persisted.
     stop_grace_period: 40s
-    # Bound to loopback, not 0.0.0.0. Caddy runs with network_mode: host, so it
-    # reaches this through localhost; binding the host side to 127.0.0.1 keeps
-    # the port off the public interface. Publishing "8091:8080" instead would
-    # expose the API to the internet and bypass Caddy's TLS entirely.
+    # Bound to loopback, not 0.0.0.0, so the port stays off the public interface.
     ports:
       - "127.0.0.1:8091:8080"
     # Run as the host user so the bind-mounted ./data stays readable and
@@ -51,7 +48,7 @@ services:
     # older schema, so it restarts until pawletd has finished.
     depends_on:
       - pawlet
-    # Loopback only, like pawletd: Caddy terminates TLS for the admin host.
+    # Loopback only, like pawletd.
     ports:
       - "127.0.0.1:8092:8080"
     user: "${PAWLET_UID:-1000}:${PAWLET_GID:-1000}"

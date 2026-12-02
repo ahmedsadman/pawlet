@@ -50,14 +50,16 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # The commit-SHA tag is what the server deploys, and what to roll back to
-      # by hand; `latest` is only the compose file's fallback.
+      # The commit-SHA tag is what Kamal deploys; `latest` is only the compose
+      # file's fallback for local use.
       - name: Build and push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: server
           platforms: linux/amd64
           push: true
+          # Kamal only deploys images labelled with its service name.
+          labels: service=pawlet
           tags: |
             ${{ env.IMAGE }}:${{ github.sha }}
             ${{ env.IMAGE }}:latest
@@ -72,6 +74,7 @@ jobs:
           file: server/admin.Dockerfile
           platforms: linux/amd64
           push: true
+          labels: service=pawlet-admin
           tags: |
             ghcr.io/ahmedsadman/pawlet-admin:${{ github.sha }}
             ghcr.io/ahmedsadman/pawlet-admin:latest
@@ -80,28 +83,44 @@ jobs:
 
   deploy:
     needs: build
-    if: github.ref == 'refs/heads/main'
+    # Manual runs may deploy another branch (e.g. to try a deploy change before merging).
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    env:
+      SERVER_IP: ${{ secrets.SERVER_IP }}
+      # Kamal logs the VPS in to GHCR with it, to pull the images (server/.kamal/secrets).
+      KAMAL_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - name: Deploy to server
-        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
-        with:
-          host: ${{ secrets.SERVER_IP }}
-          username: deploy
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          script: |
-            set -e
-            cd ~/pawlet
-            git pull origin main
-            cd server
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-            export IMAGE_TAG="${{ github.sha }}"
-            # Deploy pawletd first and hard: a missing/private admin image or
-            # config must not block the classify API.
-            docker compose pull pawlet
-            docker compose up -d --no-build pawlet
-            if docker compose pull pawlet-admin && docker compose up -d --no-build pawlet-admin; then echo "admin deployed"; else echo "::warning::admin deploy failed; pawletd is unaffected"; fi
-            docker image prune -f
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
+        with:
+          ruby-version: "3.4"
+
+      - name: Install Kamal
+        run: gem install kamal -v 2.12.0 --no-document
+
+      - name: Load the deploy key
+        uses: webfactory/ssh-agent@e83874834305fe9a4a2997156cb26c5de65a8555 # v0.10.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+
+      # pawletd first and hard: it migrates the schema the admin needs, and a
+      # failed admin deploy must not block the classify API. --skip-push: the
+      # build job pushed the images; Kamal only pulls them.
+      - name: Deploy pawletd
+        working-directory: server
+        run: kamal deploy -c config/deploy.yml --skip-push --version "$GITHUB_SHA"
+
+      - name: Deploy the admin
+        continue-on-error: true
+        working-directory: server
+        run: kamal deploy -c config/deploy.admin.yml --skip-push --version "$GITHUB_SHA"
 
       - name: Health check (pawletd)
         run: |
@@ -117,7 +136,7 @@ jobs:
           echo "Health check failed after 5 attempts"
           exit 1
 
-      # Soft until the admin host is provisioned (DNS, Caddy, admin.env).
+      # Soft, like the admin deploy: it must not fail a pawletd deploy.
       - name: Health check (admin)
         continue-on-error: true
         run: |
