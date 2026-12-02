@@ -117,7 +117,9 @@ Merges to `main` that touch `server/` or `dashboard/` run `.github/workflows/ser
    pulls the image, starts it, waits for `/healthz`, switches traffic, then stops the old
    container (pawletd gets 40 seconds to flush its counters). pawletd's deploy is hard; the
    admin's is soft, so it never blocks pawletd. The flushers only add to the stored counts, so
-   the old and new pawletd briefly running together lose nothing.
+   the old and new pawletd briefly running together lose nothing. The new one reads today's quota
+   counts once at startup, though, so calls the old one admits after that can briefly push an
+   install past its daily cap.
 4. **health check**: fails the run if `https://pawlet.muhib.me/healthz` does not answer within
    about 25 seconds; the admin's check only warns.
 
