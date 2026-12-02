@@ -69,79 +69,74 @@ cp .env.example .env
 
 ## Deployment
 
-**Build and start:**
-```bash
-docker compose up -d --build
-```
+Production runs on a VPS with [Kamal](https://kamal-deploy.org), behind kamal-proxy, which
+other apps on the VPS share. Two Kamal apps, both run from `server/`:
 
-**Caddy configuration:**
+| App | Config | Host |
+| --- | --- | --- |
+| `pawlet` (pawletd) | `config/deploy.yml` | `pawlet.muhib.me` |
+| `pawlet-admin` | `config/deploy.admin.yml` | `admin.pawlet.muhib.me` |
 
-Add this site block to your Caddyfile (adjust hostname as needed):
-```
-pawlet.muhib.me {
-    reverse_proxy localhost:8091
-}
-```
+kamal-proxy terminates TLS (Let's Encrypt) and routes each host to its container. Containers
+publish no ports. `docker-compose.yml` is for local use only.
 
-This assumes Caddy runs with `network_mode: host`, which is why the proxy target
-is `localhost` rather than a container name. The compose file publishes the
-service on `127.0.0.1:8091` only, so Caddy can reach it while the port stays off
-the public interface. Change the host-side port if 8091 is already taken.
+**Env:** each app reads its env file on the VPS (`server/.env`, `server/admin.env`) through
+`env-file` in its config. Docker reads these files, not Compose, and takes each line literally:
+**no quotes, no comments after a value**, or they become part of the value. Unlike Compose,
+Docker doesn't expand `$`, so values with `$` (the admin's password hash) need no quoting. After
+editing a file, redeploy that app (run the workflow by hand); containers read it only when they
+are created.
 
-**Client IP and `TRUSTED_PROXY_CIDR`:**
+**Data:** `server/data` (SQLite) and `server/service-account.json` are bind-mounted into the
+containers, which run as uid/gid `1000:1000`.
 
-Caddy sets `X-Forwarded-For`, and the service only honours it when the immediate
-peer is inside `TRUSTED_PROXY_CIDR`. With a loopback-published port, the
-container sees the Docker bridge gateway (usually `172.17.0.1`) as the peer, so
-the default `172.16.0.0/12` covers it. Tighten to `172.17.0.1/32` if you want to
-stop other containers on the default bridge from being trusted.
+**Client IP and `TRUSTED_PROXY_CIDR`:** kamal-proxy sets `X-Forwarded-For` to the client's
+address, and pawletd honours it only when the immediate peer is inside `TRUSTED_PROXY_CIDR`.
+The peer is kamal-proxy on the `kamal` Docker network, which the default `172.16.0.0/12` covers
+as long as that network's subnet is inside it (`docker network inspect kamal`). The DNS records
+point straight at the VPS; behind a CDN, the peer's address would be the CDN's instead.
 
 Verify after deploying: trip the challenge rate limit and check the log line.
 
 ```bash
 for i in $(seq 1 70); do curl -s -o /dev/null https://pawlet.muhib.me/v1/challenge; done
-docker compose logs pawlet | grep "challenge rate limit"
+docker logs $(docker ps -q --filter label=service=pawlet) 2>&1 | grep "challenge rate limit"
 ```
 
-The `ip` field must show the real client address. If it shows `172.17.0.1` or
-another fixed value, `X-Forwarded-For` is not being trusted and every client
-shares one rate-limit bucket.
-
-**Prerequisites:**
-- `./service-account.json` in the server directory
-- `.env` file populated from `.env.example`
-- `mkdir -p data` — the SQLite bind mount. The container runs as your host uid
-  so the files stay writable; if your uid is not 1000, start with
-  `PAWLET_UID=$(id -u) PAWLET_GID=$(id -g) docker compose up -d`
+The `ip` field must show the real client address. If it shows a `172.x` address, `X-Forwarded-For`
+is not being trusted and every client shares one rate-limit bucket.
 
 ### Continuous deployment
 
-Merges to `main` that touch `server/` run `.github/workflows/server-deploy.yml`:
+Merges to `main` that touch `server/` or `dashboard/` run `.github/workflows/server-deploy.yml`:
 
 1. **checks**: format, vet, lint and tests, the same checks pull requests run.
-2. **build**: pushes `ghcr.io/ahmedsadman/pawlet-server:<commit sha>` and
-   `:latest`.
-3. **deploy**: SSHes in as `deploy`, runs `git pull` in `~/pawlet`, then pulls
-   that commit's image and restarts the container.
-4. **health check**: fails the run if `https://pawlet.muhib.me/healthz` does not
-   answer within about 25 seconds. There is no automatic rollback.
+2. **build**: pushes `ghcr.io/ahmedsadman/pawlet-server` and `ghcr.io/ahmedsadman/pawlet-admin`,
+   tagged with the commit SHA and `latest`, labelled with their Kamal service names.
+3. **deploy**: `kamal deploy --skip-push --version <sha>` for pawletd, then for the admin. Kamal
+   pulls the image, starts it, waits for `/healthz`, switches traffic, then stops the old
+   container (pawletd gets 40 seconds to flush its counters). pawletd's deploy is hard; the
+   admin's is soft, so it never blocks pawletd. The flushers only add to the stored counts, so
+   the old and new pawletd briefly running together lose nothing.
+4. **health check**: fails the run if `https://pawlet.muhib.me/healthz` does not answer within
+   about 25 seconds; the admin's check only warns.
 
-To roll back by hand, every commit's image stays in GHCR:
+A manual run (Actions, Run workflow) can deploy any branch.
+
+Running Kamal yourself (logs, rollback) needs Kamal 2.12.0 and, in your shell, `SERVER_IP` and
+`KAMAL_REGISTRY_PASSWORD` (a GitHub token with `read:packages`). From `server/`:
 
 ```bash
-cd ~/pawlet/server
-IMAGE_TAG=<previous commit sha> docker compose up -d --no-build
+kamal app logs -c config/deploy.yml
+kamal rollback <full commit sha> -c config/deploy.yml   # Kamal keeps the last 5 containers
 ```
 
 One-time setup:
-- Repository secrets `SERVER_IP` and `SSH_PRIVATE_KEY`, for the `deploy` user.
-- The checkout at `/home/deploy/pawlet`, owned by `deploy`, which must be able
+- Repository secrets `SERVER_IP` and `SSH_PRIVATE_KEY`, for the `deploy` user, who must be able
   to run Docker.
-- If `deploy`'s uid is not 1000, put `PAWLET_UID` and `PAWLET_GID` in `.env`.
-  Compose reads `.env` for variable substitution, and the deploy does not set
-  them.
-- After the first run, make the `pawlet-server` package **public** in GitHub.
-  GHCR creates packages private, and the server pulls without logging in.
+- On the VPS, in `/home/deploy/pawlet/server`: `.env` from `.env.example`, `admin.env` from
+  `admin.env.example`, `service-account.json`, and `mkdir -p data`.
+- kamal-proxy on the VPS (the first Kamal deploy of any app starts it).
 
 ## Backups
 

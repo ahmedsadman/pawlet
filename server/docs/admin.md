@@ -58,39 +58,24 @@ The admin deliberately receives none of pawletd's secrets.
 ## Deploying
 
 Image: `ghcr.io/ahmedsadman/pawlet-admin`, built by `.github/workflows/server-deploy.yml` from
-`server/admin.Dockerfile` (build context = repo root). **After the first CI run**, make the package
-public in GitHub, like `pawlet-server` — until then (or until the host logs in to ghcr), the admin
-pull fails with a warning.
-
-Compose service `pawlet-admin` in `server/docker-compose.yml`: loopback port `127.0.0.1:8092`, same
-`./data` mount read-write, `env_file: admin.env` with `required: false` so pawletd still deploys
-without it, `depends_on: pawlet`, `restart: unless-stopped`. The compose file's `env_file` long
-syntax (`required: false`) needs Docker Compose 2.24 or newer — check `docker compose version`
-before the first deploy; an older Compose fails to parse the file and the deploy stops before
-pawletd is updated.
+`server/admin.Dockerfile` (build context = repo root), and deployed with Kamal as the app
+`pawlet-admin` (`server/config/deploy.admin.yml`) on `admin.pawlet.muhib.me`, right after
+pawletd: pawletd migrates the schema, and the admin refuses an older one. A failed admin deploy
+only warns. It runs with the same `server/data` bind mount, read-write, and reads its env from
+`server/admin.env` on the VPS. See the server README's Deployment section.
 
 **Before the first deploy**, on the host:
 
 1. Create `server/admin.env` from `admin.env.example`; get the hash from
    `docker run --rm -i ghcr.io/ahmedsadman/pawlet-admin hash-password` or `go run`.
-   **Wrap the hash in single quotes** (`ADMIN_PASSWORD_HASH='$argon2id$…'`): Compose expands
-   `$` in env files, so an unquoted hash is silently mangled and no password will match.
-2. Add a DNS record for `admin.pawlet.muhib.me`.
-3. Add a Caddy site block reverse-proxying to `localhost:8092`:
+   **Don't quote the hash** (`ADMIN_PASSWORD_HASH=$argon2id$…`): Docker reads the file literally,
+   so quotes would become part of it, and it doesn't expand `$`.
+2. Add a DNS record for `admin.pawlet.muhib.me` pointing at the VPS.
 
-   ```
-   admin.pawlet.muhib.me {
-       reverse_proxy localhost:8092
-   }
-   ```
-
-4. Reload Caddy.
-
-Deploy order is automatic: pawletd migrates the schema; the admin restarts until the schema is new
-enough. The admin sets HSTS itself — don't add it in Caddy.
+The admin sets HSTS itself.
 
 Rotating `ADMIN_SESSION_SECRET` signs everyone out; changing the password means a new hash and a
-container restart.
+redeploy of the admin.
 
 ## Security
 
