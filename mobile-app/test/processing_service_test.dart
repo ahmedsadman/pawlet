@@ -2194,10 +2194,17 @@ void main() {
     });
 
     test('whenIdle waits for the hook, not just the pass', () async {
+      final hookStarted = Completer<void>();
       final release = Completer<void>();
-      final svc = hooked(() => release.future);
+      final svc = hooked(() {
+        hookStarted.complete();
+        return release.future;
+      });
       final pass = svc.process();
-      await pumpEventQueue();
+      // Wait for the hook itself: the pass body's database calls round-trip
+      // through the ffi isolate, so a fixed number of event-loop turns is not
+      // enough on a loaded machine.
+      await hookStarted.future;
       expect(svc.isRunning, isFalse, reason: 'the pass body is over');
 
       var idle = false;
