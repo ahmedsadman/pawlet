@@ -186,24 +186,14 @@ class _UpdateOfferSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return SheetBody(
       children: [
         const SheetIcon(Icons.system_update_alt_rounded),
         const SizedBox(height: 16),
-        Text(
-          'A new version is ready',
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        const SheetTitle('A new version is ready'),
         const SizedBox(height: 8),
-        Text(
+        const SheetLead(
           'Get the latest fixes and improvements from Google Play.',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.outline,
-            height: 1.4,
-          ),
         ),
         const SizedBox(height: 20),
         const SheetNoteRow(
@@ -230,20 +220,11 @@ class _UpdateOfferSheet extends StatelessWidget {
           text: 'Check again any time under Settings → Check for updates.',
         ),
         const SizedBox(height: 24),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Update'),
-          ),
-        ),
-        const SizedBox(height: 4),
-        SizedBox(
-          width: double.infinity,
-          child: TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Not now'),
-          ),
+        SheetActions(
+          primary: 'Update',
+          onPrimary: () => Navigator.of(context).pop(true),
+          secondary: 'Not now',
+          onSecondary: () => Navigator.of(context).pop(false),
         ),
       ],
     );

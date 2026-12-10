@@ -99,48 +99,31 @@ class _BatteryPromptSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final restricted = verdict == BatteryPromptVerdict.openSettings;
     return SheetBody(
       children: [
         const SheetIcon(Icons.battery_alert_rounded),
         const SizedBox(height: 16),
-        Text(
+        SheetTitle(
           restricted
               ? "Pawlet can't run in the background"
               : 'Pawlet is missing messages',
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
         ),
         const SizedBox(height: 8),
-        Text(
+        SheetLead(
           restricted
               ? "Pawlet's battery usage is set to Restricted, so it can't run "
                     'in the background. Set it to Unrestricted in app settings.'
               : "Your phone's battery saver stopped Pawlet from catching some "
                     'bank SMS in the background. Turn off battery optimization '
                     'so new messages are recorded as they arrive.',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.outline,
-            height: 1.4,
-          ),
         ),
         const SizedBox(height: 24),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(restricted ? 'Open settings' : 'Turn off optimization'),
-          ),
-        ),
-        const SizedBox(height: 4),
-        SizedBox(
-          width: double.infinity,
-          child: TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Not now'),
-          ),
+        SheetActions(
+          primary: restricted ? 'Open settings' : 'Turn off optimization',
+          onPrimary: () => Navigator.of(context).pop(true),
+          secondary: 'Not now',
+          onSecondary: () => Navigator.of(context).pop(false),
         ),
       ],
     );
