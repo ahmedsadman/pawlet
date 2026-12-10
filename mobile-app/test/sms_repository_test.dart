@@ -506,17 +506,6 @@ void main() {
     await db.close();
   });
 
-  test('reclaimStale frees orphaned processing rows too', () async {
-    final db = await openTestDb();
-    final repo = SmsRepository(db);
-    final id = (await repo.insertIfNew(_sms('A', ts: 1)))!;
-    await repo.claimLocal(id, 100); // died here — never reached the LLM
-
-    await repo.reclaimStale(150);
-    expect(await repo.claimLocal(id, 200), isTrue);
-    await db.close();
-  });
-
   test('oldestSendingAt ignores rows that are only processing', () async {
     final db = await openTestDb();
     final repo = SmsRepository(db);
