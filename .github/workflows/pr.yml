@@ -4,12 +4,14 @@ on:
   pull_request:
     paths:
       - "mobile-app/lib/**"
+      - "mobile-app/test/**"
+      - "mobile-app/assets/**"
       - "mobile-app/android/**"
       - "mobile-app/pubspec.yaml"
       - "mobile-app/pubspec.lock"
+      - "mobile-app/analysis_options.yaml"
       - ".github/workflows/pr.yml"
       - ".github/workflows/checks.yml"
-      - ".github/workflows/release.yml"
 
 # dorny/paths-filter reads the PR's changed-files list via the API, which needs
 # pull-requests:read (the repo's default GITHUB_TOKEN is contents:read only).
