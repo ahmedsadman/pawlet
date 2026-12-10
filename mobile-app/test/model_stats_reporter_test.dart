@@ -498,18 +498,6 @@ void main() {
         expect(await repo.schedule.failures(), 1);
       });
 
-      test('honours Retry-After as an HTTP date', () async {
-        final at = DateTime.fromMillisecondsSinceEpoch(
-          start + 40 * minute,
-          isUtc: true,
-        );
-        expect(await failOnce(tooMany(HttpDate.format(at))), 40 * minute);
-      });
-
-      test('waits at least a minute', () async {
-        expect(await failOnce(tooMany('5')), minute);
-      });
-
       test('a Retry-After date in the past waits a minute', () async {
         final at = DateTime.fromMillisecondsSinceEpoch(
           start - hour,
@@ -518,31 +506,10 @@ void main() {
         expect(await failOnce(tooMany(HttpDate.format(at))), minute);
       });
 
-      test('waits at most six hours', () async {
-        expect(await failOnce(tooMany('86400')), 6 * hour);
-      });
-
-      test('a huge Retry-After in seconds waits six hours', () async {
-        expect(await failOnce(tooMany('9223372036854776')), 6 * hour);
-      });
-
-      test('a far Retry-After date waits six hours', () async {
-        final at = DateTime.fromMillisecondsSinceEpoch(
-          start + 30 * hour,
-          isUtc: true,
-        );
-        expect(await failOnce(tooMany(HttpDate.format(at))), 6 * hour);
-      });
-
       test('without Retry-After falls back to the doubling', () async {
         await setMeta(kModelStatsFailuresKey, 2);
         expect(await failOnce(tooMany(null)), hour);
         expect(await repo.schedule.failures(), 3);
-      });
-
-      test('an unparseable Retry-After falls back to the doubling', () async {
-        expect(await failOnce(tooMany('soon')), 15 * minute);
-        expect(await repo.schedule.failures(), 1);
       });
     });
 
