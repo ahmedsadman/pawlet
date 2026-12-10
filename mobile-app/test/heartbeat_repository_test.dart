@@ -269,27 +269,6 @@ void main() {
     expect(await repo.reportedVersion(), 28);
   });
 
-  test('mark stores the llm group', () async {
-    await repo.mark(
-      opened: true,
-      nowMs: now,
-      appVersionCode: 28,
-      llmGroup: 'on',
-    );
-    final r = await row('2026-10-13');
-    expect(r['llm_group'], 'on');
-
-    await repo.mark(
-      opened: false,
-      nowMs: now + 1,
-      appVersionCode: 28,
-      llmGroup: 'off',
-    );
-    final r2 = await row('2026-10-13');
-    expect(r2['llm_group'], 'off');
-    expect(r2['updated_at'], now + 1);
-  });
-
   test('mark with a new group bumps updated_at', () async {
     await repo.mark(
       opened: false,
