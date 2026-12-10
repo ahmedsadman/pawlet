@@ -8,6 +8,7 @@ import '../models/sms_record.dart';
 import '../state/messages_providers.dart';
 import '../state/providers.dart';
 import 'widgets/expand_reveal.dart';
+import 'widgets/hint_banner.dart';
 import 'widgets/section_header.dart';
 import 'widgets/skeleton.dart';
 import 'widgets/sms_tile.dart';
@@ -89,7 +90,15 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
             const SizedBox(height: 8),
             _historyHeader(),
             _searchField(),
-            if (!_hintSeen) ...[_hintBanner(), const SizedBox(height: 8)],
+            if (!_hintSeen) ...[
+              HintBanner(
+                "History shows your bank messages. Ones that weren't a "
+                'transaction or bill are marked Ignored and deleted after '
+                "${kIgnoredRetention.inDays} days. Other texts aren't kept.",
+                onDismiss: _markHintSeen,
+              ),
+              const SizedBox(height: 8),
+            ],
             _historyBody(history),
           ],
         ),
@@ -124,38 +133,16 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               ...records.map((r) => SmsTile(r)),
-              if (page != null && page.totalPages > 1) _queuePagination(page),
+              if (page != null && page.totalPages > 1)
+                _pager(
+                  page.page,
+                  page.totalPages,
+                  (p) => ref.read(queuePageIndexProvider.notifier).setPage(p),
+                ),
             ],
           ),
         ),
       ],
-    );
-  }
-
-  Widget _queuePagination(SmsPage page) {
-    final theme = Theme.of(context);
-    void go(int p) => ref.read(queuePageIndexProvider.notifier).setPage(p);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          IconButton(
-            icon: const Icon(Icons.chevron_left),
-            onPressed: page.page > 1 ? () => go(page.page - 1) : null,
-          ),
-          Text(
-            'Page ${page.page} of ${page.totalPages}',
-            style: theme.textTheme.bodySmall,
-          ),
-          IconButton(
-            icon: const Icon(Icons.chevron_right),
-            onPressed: page.page < page.totalPages
-                ? () => go(page.page + 1)
-                : null,
-          ),
-        ],
-      ),
     );
   }
 
@@ -201,41 +188,6 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
     );
   }
 
-  Widget _hintBanner() {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.lightbulb_outline,
-            size: 16,
-            color: theme.colorScheme.outline,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              "History shows your bank messages. Ones that weren't a "
-              'transaction or bill are marked Ignored and deleted after '
-              "${kIgnoredRetention.inDays} days. Other texts aren't kept.",
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
-          IconButton(
-            tooltip: 'Dismiss',
-            icon: const Icon(Icons.close, size: 16),
-            visualDensity: VisualDensity.compact,
-            onPressed: _markHintSeen,
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _historyBody(AsyncValue<SmsPage> history) {
     return history.when(
       skipLoadingOnReload: true,
@@ -257,16 +209,20 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
                     : null,
               ),
             ),
-            if (page.totalPages > 1) _pagination(page),
+            if (page.totalPages > 1)
+              _pager(
+                page.page,
+                page.totalPages,
+                (p) => ref.read(historyQueryProvider.notifier).setPage(p),
+              ),
           ],
         );
       },
     );
   }
 
-  Widget _pagination(SmsPage page) {
+  Widget _pager(int page, int totalPages, ValueChanged<int> go) {
     final theme = Theme.of(context);
-    void go(int p) => ref.read(historyQueryProvider.notifier).setPage(p);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -274,17 +230,12 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
         children: [
           IconButton(
             icon: const Icon(Icons.chevron_left),
-            onPressed: page.page > 1 ? () => go(page.page - 1) : null,
+            onPressed: page > 1 ? () => go(page - 1) : null,
           ),
-          Text(
-            'Page ${page.page} of ${page.totalPages}',
-            style: theme.textTheme.bodySmall,
-          ),
+          Text('Page $page of $totalPages', style: theme.textTheme.bodySmall),
           IconButton(
             icon: const Icon(Icons.chevron_right),
-            onPressed: page.page < page.totalPages
-                ? () => go(page.page + 1)
-                : null,
+            onPressed: page < totalPages ? () => go(page + 1) : null,
           ),
         ],
       ),
