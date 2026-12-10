@@ -17,9 +17,10 @@ Stream<T> _poll<T>(Future<T> Function() read) async* {
 bool _messagesActive(Ref ref) =>
     ref.watch(selectedTabProvider) == kMessagesTabIndex;
 
-/// A page of queued + in-flight records (the collapsible Queue section).
-class QueuePage {
-  const QueuePage({
+/// A page of SMS records: the collapsible Queue (queued + in-flight) or
+/// History (transactions, bills, failures, ignored bank messages).
+class SmsPage {
+  const SmsPage({
     required this.records,
     required this.total,
     required this.page,
@@ -50,12 +51,12 @@ final queuePageIndexProvider = NotifierProvider<QueuePageIndex, int>(
 /// Queued + in-flight records for the current page (the collapsible Queue
 /// section). Polls while the Messages tab is active so the UI reflects writes
 /// from any isolate; otherwise emits a single snapshot.
-final queuedProvider = StreamProvider.autoDispose<QueuePage>((ref) {
+final queuedProvider = StreamProvider.autoDispose<SmsPage>((ref) {
   final repo = ref.watch(smsRepositoryProvider);
   final requestedPage = ref.watch(queuePageIndexProvider);
   ref.watch(dataRevisionProvider);
 
-  Future<QueuePage> read() async {
+  Future<SmsPage> read() async {
     final total = await repo.countQueued();
     // Clamp the requested page so a drained queue can't render a false-empty
     // page beyond the last one (mirrors historyProvider).
@@ -65,7 +66,7 @@ final queuedProvider = StreamProvider.autoDispose<QueuePage>((ref) {
       limit: kQueuePageSize,
       offset: (page - 1) * kQueuePageSize,
     );
-    return QueuePage(
+    return SmsPage(
       records: records,
       total: total,
       page: page,
@@ -96,25 +97,6 @@ class HistoryQuery {
   int get hashCode => Object.hash(page, search);
 }
 
-/// A page of History rows (transactions, bills, failures, ignored bank
-/// messages).
-class HistoryPage {
-  const HistoryPage({
-    required this.records,
-    required this.total,
-    required this.page,
-    required this.pageSize,
-  });
-
-  final List<SmsRecord> records;
-  final int total;
-  final int page;
-  final int pageSize;
-
-  int get totalPages =>
-      pageSize <= 0 ? 1 : (total / pageSize).ceil().clamp(1, 1 << 30);
-}
-
 /// Holds the current History query; changing the search resets to page 1.
 class HistoryQueryController extends Notifier<HistoryQuery> {
   @override
@@ -132,7 +114,7 @@ final historyQueryProvider =
     );
 
 final historyProvider = FutureProvider.autoDispose
-    .family<HistoryPage, HistoryQuery>((ref, query) async {
+    .family<SmsPage, HistoryQuery>((ref, query) async {
       final repo = ref.watch(smsRepositoryProvider);
       ref.watch(dataRevisionProvider);
       final search = query.search.isEmpty ? null : query.search;
@@ -146,7 +128,7 @@ final historyProvider = FutureProvider.autoDispose
         offset: (page - 1) * kHistoryPageSize,
         query: search,
       );
-      return HistoryPage(
+      return SmsPage(
         records: records,
         total: total,
         page: page,
