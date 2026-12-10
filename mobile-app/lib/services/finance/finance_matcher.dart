@@ -53,7 +53,9 @@ class FinanceMatcher {
       await _db.transaction((txn) => findAndPairTransferCounterpart(txn, id));
     }
     for (final id in await _ids(
-      "type = 'transfer' AND bill_id IS NULL AND bank_id IS NOT NULL AND date >= ?",
+      "type = 'transfer' AND bill_id IS NULL AND bank_id IS NOT NULL AND date >= ? "
+      "AND bank_id IN (SELECT id FROM ${AppDatabase.banksTable} "
+      "WHERE account_type = 'credit')",
       [cutoff],
     )) {
       await _db.transaction((txn) => findAndLinkBillForPayment(txn, id));
