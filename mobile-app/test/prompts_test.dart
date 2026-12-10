@@ -28,4 +28,15 @@ void main() {
       ]),
     );
   });
+
+  test(
+    'bakedOpenRouterModels lists the SO fallback chain, strongest first',
+    () {
+      expect(bakedOpenRouterModels, const [
+        'nvidia/nemotron-3-super-120b-a12b:free',
+        'qwen/qwen3.8-27b:free',
+        'nex-agi/nex-n2.5-pro:free',
+      ]);
+    },
+  );
 }
