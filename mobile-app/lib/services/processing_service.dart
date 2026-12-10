@@ -315,7 +315,7 @@ class ProcessingService {
     try {
       // Layer 1. Re-run even for a `needs_llm` row: the user may since have
       // deleted the bank that let it through.
-      if (gateBanks(record.sender, record.content, banks).isEmpty) {
+      if (!hasGateBank(record.sender, record.content, banks)) {
         return await smsRepository.updateStatus(
           id,
           SmsStatus.ignored,
