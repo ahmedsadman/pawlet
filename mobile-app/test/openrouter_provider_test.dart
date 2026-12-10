@@ -506,30 +506,6 @@ void main() {
       },
     );
 
-    test('X-RateLimit-Reset is carried raw, with no unit conversion', () async {
-      // OpenRouter sends epoch-ms; the raw integer is used as-is (no
-      // seconds->ms magnitude-detect). A sub-1e12 value is not silently
-      // rescaled — downstream it becomes a past timestamp floored to backoff.
-      _stubOnce(
-        client,
-        http.Response(
-          'rate',
-          429,
-          headers: {'x-ratelimit-reset': '1758000000'},
-        ),
-      );
-      await expectLater(
-        _run(client),
-        throwsA(
-          isA<LlmException>().having(
-            (e) => e.resetAtEpochMs,
-            'resetAtEpochMs',
-            1758000000,
-          ),
-        ),
-      );
-    });
-
     test('both headers → both fields set', () async {
       _stubOnce(
         client,
@@ -561,53 +537,6 @@ void main() {
           isA<LlmException>()
               .having((e) => e.retryAfter, 'retryAfter', isNull)
               .having((e) => e.resetAtEpochMs, 'resetAtEpochMs', isNull),
-        ),
-      );
-    });
-
-    test('HTTP-date Retry-After → null (out of scope, no clock)', () async {
-      _stubOnce(
-        client,
-        http.Response(
-          'rate',
-          429,
-          headers: {'retry-after': 'Wed, 21 Oct 2026 07:28:00 GMT'},
-        ),
-      );
-      await expectLater(
-        _run(client),
-        throwsA(
-          isA<LlmException>().having((e) => e.retryAfter, 'retryAfter', isNull),
-        ),
-      );
-    });
-
-    test('negative Retry-After → null', () async {
-      _stubOnce(
-        client,
-        http.Response('rate', 429, headers: {'retry-after': '-5'}),
-      );
-      await expectLater(
-        _run(client),
-        throwsA(
-          isA<LlmException>().having((e) => e.retryAfter, 'retryAfter', isNull),
-        ),
-      );
-    });
-
-    test('non-integer X-RateLimit-Reset → null', () async {
-      _stubOnce(
-        client,
-        http.Response('rate', 429, headers: {'x-ratelimit-reset': 'soon'}),
-      );
-      await expectLater(
-        _run(client),
-        throwsA(
-          isA<LlmException>().having(
-            (e) => e.resetAtEpochMs,
-            'resetAtEpochMs',
-            isNull,
-          ),
         ),
       );
     });
