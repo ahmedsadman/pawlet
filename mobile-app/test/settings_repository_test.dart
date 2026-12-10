@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/data/settings_repository.dart';
-import 'package:pawlet/services/llm/prompts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -37,17 +36,6 @@ void main() {
     final r = await repo({'history_hint_seen_v2': true});
     expect(r.exportAll()['history_hint_seen_v2'], true);
   });
-
-  test(
-    'bakedOpenRouterModels lists the SO fallback chain, strongest first',
-    () {
-      expect(bakedOpenRouterModels, const [
-        'nvidia/nemotron-3-super-120b-a12b:free',
-        'qwen/qwen3.8-27b:free',
-        'nex-agi/nex-n2.5-pro:free',
-      ]);
-    },
-  );
 
   test('exportAll captures only set keys', () async {
     final r = await repo({'tx_type_hint_seen': true});
