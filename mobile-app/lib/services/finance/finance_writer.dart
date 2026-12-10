@@ -119,6 +119,8 @@ class FinanceWriter {
 
   // ---- bills (strict: require a matching credit card) ---------------------
 
+  /// Returns true when the bill is on record: newly inserted, or already
+  /// present for this message or for the same card and statement period.
   Future<bool> _recordBill(
     DatabaseExecutor db,
     SmsRecord record,
