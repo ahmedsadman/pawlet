@@ -75,17 +75,19 @@ class ModelStatsRow {
 /// The local-model stats: how the on-device model judged each live message,
 /// tallied per UTC day and app version, plus the reporter's bookkeeping.
 class ModelStatsRepository {
-  ModelStatsRepository(this._db);
+  ModelStatsRepository(this._db)
+    : schedule = UploadSchedule(
+        _db,
+        flushedAtKey: kModelStatsFlushedAtKey,
+        retryAtKey: kModelStatsRetryAtKey,
+        failuresKey: kModelStatsFailuresKey,
+      );
 
   final Database _db;
   static const _table = AppDatabase.modelStatsTable;
 
-  late final UploadSchedule _schedule = UploadSchedule(
-    _db,
-    flushedAtKey: kModelStatsFlushedAtKey,
-    retryAtKey: kModelStatsRetryAtKey,
-    failuresKey: kModelStatsFailuresKey,
-  );
+  /// The upload's throttle and backoff stamps.
+  final UploadSchedule schedule;
 
   /// Records [verdict] for message [smsId], counting it at most once ever.
   ///
@@ -171,25 +173,4 @@ class ModelStatsRepository {
   Future<void> pruneBefore(String minDay) async {
     await _db.rawDelete('DELETE FROM $_table WHERE day < ?', [minDay]);
   }
-
-  /// Start time of the last acknowledged flush (any isolate), or null.
-  Future<int?> flushedAt() => _schedule.flushedAt();
-
-  Future<void> setFlushedAt(int epochMs) => _schedule.setFlushedAt(epochMs);
-
-  /// Earliest time the next flush may be attempted (any isolate), or null
-  /// when no failure is being backed off.
-  Future<int?> retryAt() => _schedule.retryAt();
-
-  /// Consecutive failed uploads (any isolate); 0 when none.
-  Future<int> failures() => _schedule.failures();
-
-  /// Counts one more failed upload and sets the retry time to
-  /// `retryAtFor(failures)`, `failures` being the new count. One transaction,
-  /// so failures in two isolates are both counted.
-  Future<void> recordFailure(int Function(int failures) retryAtFor) =>
-      _schedule.recordFailure(retryAtFor);
-
-  /// Forgets past failures: no retry time, a failure count of 0.
-  Future<void> clearBackoff() => _schedule.clearBackoff();
 }
