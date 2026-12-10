@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pawlet/data/heartbeat_repository.dart';
+import 'package:pawlet/services/background_worker.dart';
 import 'package:pawlet/services/heartbeat.dart';
 import 'package:pawlet/services/heartbeat_reporter.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';

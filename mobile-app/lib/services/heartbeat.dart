@@ -3,14 +3,9 @@
 // ignore_for_file: prefer_initializing_formals
 
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
-import 'package:shared_preferences/shared_preferences.dart';
 
-import '../config/build_config.dart';
-import '../data/database.dart';
 import '../data/heartbeat_repository.dart';
-import 'app_services.dart';
 import 'app_version.dart';
-import 'background_worker.dart';
 import 'heartbeat_reporter.dart';
 
 /// Records that the app ran today, and whether it was opened, with the
@@ -68,51 +63,4 @@ class Heartbeat {
 
   /// Releases the reporter's HTTP client.
   void close() => _reporter.close();
-}
-
-/// Keeps the daily heartbeat task in step with the build: scheduled whenever
-/// the build has a server, cancelled otherwise. Never deletes the log (every
-/// mode, including no-LLM, marks days once a server is configured again).
-/// Run by the UI isolate whenever the mode resolves. Never throws.
-///
-/// [apiBaseConfigured] defaults to [BuildConfig.apiBaseConfigured]; tests
-/// pass it explicitly.
-Future<void> syncHeartbeat({
-  bool? apiBaseConfigured,
-  Future<void> Function() schedule = BackgroundWorker.scheduleHeartbeat,
-  Future<void> Function() cancel = BackgroundWorker.cancelHeartbeat,
-}) async {
-  final configured = apiBaseConfigured ?? BuildConfig.apiBaseConfigured;
-  try {
-    if (configured) {
-      await schedule();
-    } else {
-      await cancel();
-    }
-  } catch (e) {
-    if (kDebugMode) debugPrint('heartbeat: sync failed: $e');
-  }
-}
-
-/// The daily WorkManager heartbeat: marks today alive and uploads, without a
-/// processing pass. Always reports success, so WorkManager never retries it;
-/// a failed upload is retried by the reporter's own backoff on the next mark.
-Future<bool> runHeartbeatTask() async {
-  try {
-    final database = await AppDatabase.open();
-    final prefs = await SharedPreferences.getInstance();
-    final heartbeat = await AppServices.standaloneHeartbeat(
-      database: database,
-      prefs: prefs,
-    );
-    if (heartbeat == null) return true;
-    try {
-      await heartbeat.markAlive();
-    } finally {
-      heartbeat.close();
-    }
-  } catch (e) {
-    if (kDebugMode) debugPrint('heartbeat: task failed: $e');
-  }
-  return true;
 }
