@@ -37,12 +37,12 @@ class _LockScreenState extends ConsumerState<LockScreen> {
       ref.read(authControllerProvider.notifier).authenticateBiometric();
 
   void _onDigit(String d) {
-    if (_pin.length >= 4) return;
+    if (_pin.length >= kPinLength) return;
     setState(() {
       _error = false;
       _pin += d;
     });
-    if (_pin.length == 4) _submit();
+    if (_pin.length == kPinLength) _submit();
   }
 
   void _onBackspace() {
@@ -79,7 +79,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
         title: 'Enter PIN',
         subtitle: 'Unlock Pawlet to continue',
         error: _error ? 'Incorrect PIN. Try again.' : null,
-        dots: PinDots(length: 4, filled: _pin.length, error: _error),
+        dots: PinDots(length: kPinLength, filled: _pin.length, error: _error),
         pad: PinPad(
           onDigit: _onDigit,
           onBackspace: _onBackspace,

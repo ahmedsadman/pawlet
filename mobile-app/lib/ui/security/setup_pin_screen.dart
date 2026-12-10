@@ -23,12 +23,12 @@ class _SetupPinScreenState extends ConsumerState<SetupPinScreen> {
   String? _error;
 
   void _onDigit(String d) {
-    if (_pin.length >= 4) return;
+    if (_pin.length >= kPinLength) return;
     setState(() {
       _error = null;
       _pin += d;
     });
-    if (_pin.length == 4) _advance();
+    if (_pin.length == kPinLength) _advance();
   }
 
   void _onBackspace() {
@@ -79,7 +79,7 @@ class _SetupPinScreenState extends ConsumerState<SetupPinScreen> {
             ? 'Re-enter your 4-digit PIN'
             : 'Set a 4-digit PIN to secure the app',
         error: _error,
-        dots: PinDots(length: 4, filled: _pin.length),
+        dots: PinDots(length: kPinLength, filled: _pin.length),
         pad: PinPad(onDigit: _onDigit, onBackspace: _onBackspace),
       ),
     );
