@@ -1,7 +1,3 @@
-// Private fields fed by named constructor params are assigned explicitly, as
-// elsewhere in the app.
-// ignore_for_file: prefer_initializing_formals
-
 import 'dart:async';
 import 'dart:convert';
 
@@ -20,13 +16,11 @@ import 'llm_provider.dart';
 class PawletProxyProvider implements LlmProvider {
   PawletProxyProvider({
     required this.apiBase,
-    required AttestationService attestation,
+    required this._attestation,
     http.Client? client,
-    Duration callBudget = callBudget,
-  }) : _attestation = attestation,
-       _client = client ?? http.Client(),
-       _ownsClient = client == null,
-       _callBudget = callBudget;
+    this._callBudget = callBudget,
+  }) : _client = client ?? http.Client(),
+       _ownsClient = client == null;
 
   final String apiBase;
   final AttestationService _attestation;

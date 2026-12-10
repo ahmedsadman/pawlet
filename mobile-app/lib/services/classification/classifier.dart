@@ -29,8 +29,7 @@ class ClassificationOutcome {
 /// applies the Layer-1 sender/card gate before invoking either method, and
 /// checks [hasLlm] before the second.
 class Classifier {
-  // ignore: prefer_initializing_formals — a named param can't be private (_local).
-  Classifier(this._llm, {LocalClassifier? local}) : _local = local;
+  Classifier(this._llm, {this._local});
 
   final LlmProvider? _llm;
   final LocalClassifier? _local;

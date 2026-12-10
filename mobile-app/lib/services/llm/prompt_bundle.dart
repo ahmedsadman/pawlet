@@ -1,7 +1,3 @@
-// Private fields fed by named constructor params are assigned explicitly, as
-// elsewhere in the app.
-// ignore_for_file: prefer_initializing_formals
-
 import 'dart:async';
 import 'dart:convert';
 
@@ -89,12 +85,11 @@ class PromptBundle {
 /// answers, with a stale bundle if need be, indefinitely while offline.
 class PromptBundleStore {
   PromptBundleStore({
-    required SharedPreferences prefs,
+    required this._prefs,
     required this.apiBase,
     http.Client? client,
     DateTime Function()? now,
-  }) : _prefs = prefs,
-       _client = client ?? http.Client(),
+  }) : _client = client ?? http.Client(),
        _ownsClient = client == null,
        _now = now ?? DateTime.now;
 
