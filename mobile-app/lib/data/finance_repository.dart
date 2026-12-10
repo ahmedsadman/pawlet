@@ -289,8 +289,8 @@ class FinanceRepository {
       series.add(
         SummaryBucket(
           monthStart: _monthIndexToDate(m),
-          income: (pair?.$1 ?? Decimal.zero).toString(),
-          expense: (pair?.$2 ?? Decimal.zero).toString(),
+          income: (pair?.income ?? Decimal.zero).toString(),
+          expense: (pair?.expense ?? Decimal.zero).toString(),
         ),
       );
     }
@@ -319,7 +319,7 @@ class FinanceRepository {
         windowMonths: _windowMonths,
         sparkMonths: sparkWindow.map(_monthIndexToDate).toList(),
         income: _amountMetric(
-          0,
+          true,
           recentWindow,
           priorWindow,
           sparkWindow,
@@ -327,7 +327,7 @@ class FinanceRepository {
           firstMonth,
         ),
         spend: _amountMetric(
-          1,
+          false,
           recentWindow,
           priorWindow,
           sparkWindow,
@@ -346,15 +346,15 @@ class FinanceRepository {
   }
 
   TrendMetric _amountMetric(
-    int idx,
+    bool income,
     List<int> recentWindow,
     List<int> priorWindow,
     List<int> sparkWindow,
-    Map<int, (Decimal, Decimal)> totals,
+    Map<int, ({Decimal income, Decimal expense})> totals,
     int? firstMonth,
   ) {
-    final recent = _windowAverage(idx, recentWindow, totals, firstMonth);
-    final prior = _windowAverage(idx, priorWindow, totals, firstMonth);
+    final recent = _windowAverage(income, recentWindow, totals, firstMonth);
+    final prior = _windowAverage(income, priorWindow, totals, firstMonth);
     String? changePct;
     if (prior.n >= 2 && prior.value != Decimal.zero) {
       changePct = _divide(
@@ -369,7 +369,7 @@ class FinanceRepository {
       changePct: changePct,
       direction: _direction(changePct, _flatPct),
       spark: [
-        for (final m in sparkWindow) _amountFor(idx, m, totals).toString(),
+        for (final m in sparkWindow) _amountFor(income, m, totals).toString(),
       ],
     );
   }
@@ -378,7 +378,7 @@ class FinanceRepository {
     List<int> recentWindow,
     List<int> priorWindow,
     List<int> sparkWindow,
-    Map<int, (Decimal, Decimal)> totals,
+    Map<int, ({Decimal income, Decimal expense})> totals,
     int? firstMonth,
   ) {
     final recent = _windowRate(recentWindow, totals, firstMonth);
@@ -392,8 +392,8 @@ class FinanceRepository {
     }
     final spark = <String?>[];
     for (final m in sparkWindow) {
-      final inc = _amountFor(0, m, totals);
-      final exp = _amountFor(1, m, totals);
+      final inc = _amountFor(true, m, totals);
+      final exp = _amountFor(false, m, totals);
       spark.add(inc > Decimal.zero ? _rate(inc, exp).toString() : null);
     }
     return SavingsRateTrend(
@@ -406,9 +406,9 @@ class FinanceRepository {
   }
 
   ({Decimal value, int n}) _windowAverage(
-    int idx,
+    bool income,
     List<int> window,
-    Map<int, (Decimal, Decimal)> totals,
+    Map<int, ({Decimal income, Decimal expense})> totals,
     int? firstMonth,
   ) {
     var sum = Decimal.zero;
@@ -416,7 +416,7 @@ class FinanceRepository {
     for (final m in window) {
       if (firstMonth == null || m < firstMonth) continue;
       n++;
-      sum += _amountFor(idx, m, totals);
+      sum += _amountFor(income, m, totals);
     }
     final avg = n == 0 ? Decimal.zero : _divide(sum, Decimal.fromInt(n), 2);
     return (value: avg, n: n);
@@ -424,7 +424,7 @@ class FinanceRepository {
 
   ({Decimal? value, int n}) _windowRate(
     List<int> window,
-    Map<int, (Decimal, Decimal)> totals,
+    Map<int, ({Decimal income, Decimal expense})> totals,
     int? firstMonth,
   ) {
     var sumIncome = Decimal.zero;
@@ -433,8 +433,8 @@ class FinanceRepository {
     for (final m in window) {
       if (firstMonth == null || m < firstMonth) continue;
       n++;
-      sumIncome += _amountFor(0, m, totals);
-      sumExpense += _amountFor(1, m, totals);
+      sumIncome += _amountFor(true, m, totals);
+      sumExpense += _amountFor(false, m, totals);
     }
     if (sumIncome == Decimal.zero) return (value: null, n: n);
     return (value: _rate(sumIncome, sumExpense), n: n);
@@ -454,9 +454,9 @@ class FinanceRepository {
 
   // ---- monthly aggregation ------------------------------------------------
 
-  /// Sum (income, expense) per calendar month keyed by month-index
+  /// Sum income and expense per calendar month keyed by month-index
   /// (`year*12 + month-1`). Transfers excluded. Only months with activity.
-  Future<Map<int, (Decimal, Decimal)>> _monthlyIncomeExpense({
+  Future<Map<int, ({Decimal income, Decimal expense})>> _monthlyIncomeExpense({
     DateTime? from,
     DateTime? to,
   }) async {
@@ -476,25 +476,36 @@ class FinanceRepository {
       args,
     );
 
-    final buckets = <int, (Decimal, Decimal)>{};
+    final buckets = <int, ({Decimal income, Decimal expense})>{};
     for (final row in rows) {
       final ms = row['date'] as int;
       final key = _monthIndex(DateTime.fromMillisecondsSinceEpoch(ms));
       final amount = Decimal.parse(row['normalized_amount'] as String);
-      final current = buckets[key] ?? (Decimal.zero, Decimal.zero);
+      final current =
+          buckets[key] ?? (income: Decimal.zero, expense: Decimal.zero);
       if (row['type'] == 'income') {
-        buckets[key] = (current.$1 + amount, current.$2);
+        buckets[key] = (
+          income: current.income + amount,
+          expense: current.expense,
+        );
       } else {
-        buckets[key] = (current.$1, current.$2 + amount);
+        buckets[key] = (
+          income: current.income,
+          expense: current.expense + amount,
+        );
       }
     }
     return buckets;
   }
 
-  Decimal _amountFor(int idx, int month, Map<int, (Decimal, Decimal)> totals) {
+  Decimal _amountFor(
+    bool income,
+    int month,
+    Map<int, ({Decimal income, Decimal expense})> totals,
+  ) {
     final pair = totals[month];
     if (pair == null) return Decimal.zero;
-    return idx == 0 ? pair.$1 : pair.$2;
+    return income ? pair.income : pair.expense;
   }
 
   // ---- helpers ------------------------------------------------------------
