@@ -429,7 +429,7 @@ class ProcessingService {
           heldSince: heldSince,
         );
       }
-      return _reschedule(
+      return _retryLater(
         record,
         e.message,
         retryAfter: e.retryAfter,
@@ -438,7 +438,7 @@ class ProcessingService {
       );
     } catch (e) {
       // Unexpected (e.g. a DB error): treat as transient and back off.
-      return _reschedule(record, e.toString(), heldSince: heldSince);
+      return _retryLater(record, e.toString(), heldSince: heldSince);
     }
   }
 
@@ -616,7 +616,7 @@ class ProcessingService {
     return false;
   }
 
-  Future<bool> _reschedule(
+  Future<bool> _retryLater(
     SmsRecord record,
     String error, {
     Duration? retryAfter,
