@@ -1,7 +1,3 @@
-// Private fields fed by named constructor params are assigned explicitly, as
-// elsewhere in the app.
-// ignore_for_file: prefer_initializing_formals
-
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 
 import '../data/heartbeat_repository.dart';
@@ -17,16 +13,12 @@ import 'heartbeat_reporter.dart';
 /// (alive). Never throws: analytics must not affect the app.
 class Heartbeat {
   Heartbeat({
-    required HeartbeatRepository repository,
-    required HeartbeatReporter reporter,
-    required Future<String?> Function() llmGroup,
-    Future<int?> Function() appVersionCode = readAppVersionCode,
+    required this._repository,
+    required this._reporter,
+    required this._llmGroup,
+    this._appVersionCode = readAppVersionCode,
     int Function()? clock,
-  }) : _repository = repository,
-       _reporter = reporter,
-       _llmGroup = llmGroup,
-       _appVersionCode = appVersionCode,
-       _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
+  }) : _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
 
   final HeartbeatRepository _repository;
   final HeartbeatReporter _reporter;

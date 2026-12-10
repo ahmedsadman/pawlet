@@ -1,7 +1,3 @@
-// Private fields fed by named constructor params are assigned explicitly, as
-// elsewhere in the app.
-// ignore_for_file: prefer_initializing_formals
-
 import 'dart:async';
 import 'dart:convert';
 
@@ -32,15 +28,12 @@ import 'upload_backoff.dart';
 class HeartbeatReporter {
   HeartbeatReporter({
     required this.apiBase,
-    required HeartbeatRepository repository,
-    required Future<String> Function() installId,
-    Future<int?> Function() installedAt = readInstallTime,
+    required this._repository,
+    required this._installId,
+    this._installedAt = readInstallTime,
     http.Client? client,
     int Function()? clock,
-  }) : _repository = repository,
-       _installId = installId,
-       _installedAt = installedAt,
-       _client = client ?? http.Client(),
+  }) : _client = client ?? http.Client(),
        _ownsClient = client == null,
        _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
 

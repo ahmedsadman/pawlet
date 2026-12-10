@@ -7,14 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// can run independently in the UI and WorkManager isolates and both still
 /// target the same native notification.
 class NotificationService {
-  NotificationService({
-    FlutterLocalNotificationsPlugin? plugin,
-    SharedPreferences? prefs,
-  }) : _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
-       // `_prefs` is private and this is a named param, so an initializing
-       // formal (`this._prefs`) isn't allowed here.
-       // ignore: prefer_initializing_formals
-       _prefs = prefs;
+  NotificationService({FlutterLocalNotificationsPlugin? plugin, this._prefs})
+    : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   final FlutterLocalNotificationsPlugin _plugin;
   final SharedPreferences? _prefs;
