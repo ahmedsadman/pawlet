@@ -53,43 +53,24 @@ class _LlmOptOutSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return SheetBody(
       children: [
         const SheetIcon(Icons.warning_amber_rounded),
         const SizedBox(height: 16),
-        Text(
-          'Turn off LLM?',
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        const SheetTitle('Turn off LLM?'),
         const SizedBox(height: 8),
-        Text(
+        const SheetLead(
           "Messages the on-device model can't classify will be marked failed "
           'instead of categorized. You may miss transactions, bills and '
           'balance updates, so your Finance totals can be incomplete. '
           'Not recommended.',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.outline,
-            height: 1.4,
-          ),
         ),
         const SizedBox(height: 24),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Keep on'),
-          ),
-        ),
-        const SizedBox(height: 4),
-        SizedBox(
-          width: double.infinity,
-          child: TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Turn off'),
-          ),
+        SheetActions(
+          primary: 'Keep on',
+          onPrimary: () => Navigator.of(context).pop(false),
+          secondary: 'Turn off',
+          onSecondary: () => Navigator.of(context).pop(true),
         ),
       ],
     );

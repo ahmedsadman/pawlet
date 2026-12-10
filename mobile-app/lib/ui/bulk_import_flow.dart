@@ -128,25 +128,15 @@ class _ImportOfferSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return SheetBody(
       children: [
         const SheetIcon(Icons.inbox_outlined),
         const SizedBox(height: 16),
-        Text(
-          'Import existing messages',
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        const SheetTitle('Import existing messages'),
         const SizedBox(height: 8),
-        Text(
+        const SheetLead(
           'Do you want Pawlet to read your existing messages and create '
           'financial records now?',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.outline,
-            height: 1.4,
-          ),
         ),
         const SizedBox(height: 20),
         const SheetNoteRow(
@@ -180,20 +170,11 @@ class _ImportOfferSheet extends StatelessWidget {
               'messages.',
         ),
         const SizedBox(height: 24),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Import now'),
-          ),
-        ),
-        const SizedBox(height: 4),
-        SizedBox(
-          width: double.infinity,
-          child: TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Not now'),
-          ),
+        SheetActions(
+          primary: 'Import now',
+          onPrimary: () => Navigator.of(context).pop(true),
+          secondary: 'Not now',
+          onSecondary: () => Navigator.of(context).pop(false),
         ),
       ],
     );
@@ -292,19 +273,13 @@ class _ImportSummarySheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return SheetBody(
       children: [
         SheetIcon(
           result.cancelled ? Icons.pause_circle_outline : Icons.task_alt,
         ),
         const SizedBox(height: 16),
-        Text(
-          result.cancelled ? 'Import stopped' : 'Import complete',
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        SheetTitle(result.cancelled ? 'Import stopped' : 'Import complete'),
         const SizedBox(height: 16),
         Row(
           children: [
@@ -340,27 +315,18 @@ class _ImportSummarySheet extends StatelessWidget {
               'Banks & Cards" for the best experience.',
         ),
         const SizedBox(height: 24),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Done'),
-          ),
-        ),
-        const SizedBox(height: 4),
-        SizedBox(
-          width: double.infinity,
-          child: TextButton(
-            onPressed: () {
-              // Captured before the pop, since this context dies with it.
-              final navigator = Navigator.of(context);
-              navigator.pop();
-              navigator.push(
-                MaterialPageRoute<void>(builder: (_) => const BanksPage()),
-              );
-            },
-            child: const Text('Manage Banks & Cards'),
-          ),
+        SheetActions(
+          primary: 'Done',
+          onPrimary: () => Navigator.of(context).pop(),
+          secondary: 'Manage Banks & Cards',
+          onSecondary: () {
+            // Captured before the pop, since this context dies with it.
+            final navigator = Navigator.of(context);
+            navigator.pop();
+            navigator.push(
+              MaterialPageRoute<void>(builder: (_) => const BanksPage()),
+            );
+          },
         ),
       ],
     );
@@ -372,34 +338,21 @@ class _ImportErrorSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return SheetBody(
       children: [
         const SheetIcon(Icons.error_outline),
         const SizedBox(height: 16),
-        Text(
-          "Import couldn't finish",
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        const SheetTitle("Import couldn't finish"),
         const SizedBox(height: 8),
-        Text(
+        const SheetLead(
           'Something went wrong partway through. Everything imported '
           'before that point has been kept, and running the import again '
           'will carry on from where it stopped.',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.outline,
-            height: 1.4,
-          ),
         ),
         const SizedBox(height: 24),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Done'),
-          ),
+        SheetActions(
+          primary: 'Done',
+          onPrimary: () => Navigator.of(context).pop(),
         ),
       ],
     );
