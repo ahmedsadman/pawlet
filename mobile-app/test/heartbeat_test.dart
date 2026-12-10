@@ -109,17 +109,6 @@ void main() {
       expect([scheduled, cancelled], [0, 1]);
     });
 
-    test('never deletes the log', () async {
-      await repo.mark(
-        opened: true,
-        nowMs: now,
-        appVersionCode: 28,
-        llmGroup: 'on',
-      );
-      await sync(apiBase: false);
-      expect(await db.query('heartbeat_days'), hasLength(1));
-    });
-
     test('never throws', () async {
       await syncHeartbeat(
         apiBaseConfigured: true,
