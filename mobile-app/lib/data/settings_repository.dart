@@ -29,16 +29,6 @@ class SettingsRepository {
   static const _kLastSeenBuild = 'last_seen_build';
   static const _kUpdatePromptSnoozedUntil = 'update_prompt_snoozed_until';
 
-  /// OpenRouter models tried in order (static ordered fallback in one request).
-  /// All are structured-outputs-capable, so `response_format: json_schema` is
-  /// honored; `provider.require_parameters` keeps each hop on a schema-capable
-  /// provider. Strongest first (best extraction on the common case).
-  static const List<String> defaultLlmModels = [
-    'nvidia/nemotron-3-super-120b-a12b:free',
-    'qwen/qwen3.8-27b:free',
-    'nex-agi/nex-n2.5-pro:free',
-  ];
-
   String? get summaryRange => _prefs.getString(_kSummaryRange);
   Future<void> setSummaryRange(String key) =>
       _prefs.setString(_kSummaryRange, key);

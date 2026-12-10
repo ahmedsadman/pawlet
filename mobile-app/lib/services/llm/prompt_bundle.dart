@@ -8,7 +8,6 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../data/settings_repository.dart';
 import 'prompts.dart';
 
 /// The prompt, model list and output schema a `byok` install calls OpenRouter
@@ -41,7 +40,7 @@ class PromptBundle {
       content: '{content}',
       currency: '{currency}',
     ),
-    models: SettingsRepository.defaultLlmModels,
+    models: bakedOpenRouterModels,
     jsonSchema: fusedJsonSchema,
   );
 
