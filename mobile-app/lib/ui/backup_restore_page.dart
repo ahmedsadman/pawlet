@@ -74,6 +74,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       type: FileType.custom,
       allowedExtensions: ['json'],
     );
+    if (!mounted) return;
     if (picked.isEmpty) return; // user cancelled
 
     setState(() => _busy = true);

@@ -40,7 +40,9 @@ class _ChangePinScreenState extends ConsumerState<ChangePinScreen> {
     final controller = ref.read(authControllerProvider.notifier);
     switch (_step) {
       case _Step.current:
-        if (await controller.verifyPin(_pin)) {
+        final verified = await controller.verifyPin(_pin);
+        if (!mounted) return;
+        if (verified) {
           setState(() {
             _current = _pin;
             _pin = '';
