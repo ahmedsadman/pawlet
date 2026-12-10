@@ -494,9 +494,10 @@ class ProcessingService {
   }
 
   /// Writes the finance record for a decided [outcome] and closes the row out.
-  /// Returns whether persistent state changed: for an `ignored` label, whether
-  /// the terminal status write landed; otherwise always true, since
-  /// FinanceWriter.apply recorded the message as a transaction or bill.
+  /// Returns whether persistent state changed: false when the claim was lost
+  /// before anything was written; for an `ignored` label, whether the terminal
+  /// status write landed; otherwise true, since FinanceWriter.apply recorded
+  /// the message as a transaction or bill.
   ///
   /// The claim is re-checked BEFORE [FinanceWriter.apply], not left to the
   /// guarded status write alone, because `apply` is irreversible: it inserts
