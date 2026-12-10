@@ -12,7 +12,7 @@ import '../models/finance/trends.dart';
 import '../models/finance/tx_query.dart';
 import '../utils/currency_format.dart';
 import '../utils/date_range.dart';
-import 'bank_catalog.dart';
+import 'banks_repository.dart';
 import 'database.dart';
 
 /// Wraps a finance read.
@@ -70,13 +70,8 @@ class FinanceRepository {
 
   Future<CachedResult<String>> currency() async => _ok(kBaseCurrency);
 
-  Future<CachedResult<List<Bank>>> banks() async {
-    final rows = await _db.query(
-      AppDatabase.banksTable,
-      orderBy: 'created_at ASC, id ASC',
-    );
-    return _ok(rows.map(_bankFromRow).toList());
-  }
+  Future<CachedResult<List<Bank>>> banks() async =>
+      _ok(await BanksRepository(_db).list());
 
   // ---- transactions -------------------------------------------------------
 
@@ -513,19 +508,6 @@ class FinanceRepository {
       _quantize((a / b).toDecimal(scaleOnInfinitePrecision: scale + 8), scale);
 
   Decimal _quantize(Decimal d, int scale) => d.round(scale: scale);
-
-  Bank _bankFromRow(Map<String, Object?> row) => Bank(
-    id: row['id'] as int,
-    name: row['name'] as String,
-    accountType: row['account_type'] as String,
-    cardDigits: row['card_digits'] as String?,
-    lastBalance: row['last_balance'] as String?,
-    lastBalanceAt: row['last_balance_at'] == null
-        ? null
-        : DateTime.fromMillisecondsSinceEpoch(row['last_balance_at'] as int),
-    createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at'] as int),
-    matchers: matchersFromColumn(row['matchers'] as String?),
-  );
 
   TransactionItem _txFromRow(Map<String, Object?> row) => TransactionItem(
     id: row['id'] as int,
