@@ -115,16 +115,18 @@ class BackupService {
     }
 
     await _db.transaction((txn) async {
+      final batch = txn.batch();
       for (final table in [..._tables, ..._optionalTables]) {
-        await txn.delete(table);
+        batch.delete(table);
         for (final row in tableRows[table]!) {
-          await txn.insert(
+          batch.insert(
             table,
             row,
             conflictAlgorithm: ConflictAlgorithm.replace,
           );
         }
       }
+      await batch.commit(noResult: true);
     });
 
     final settings = root['settings'];
