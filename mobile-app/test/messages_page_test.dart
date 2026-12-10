@@ -25,12 +25,12 @@ SmsRecord _sms(String sender, SmsStatus status, {String? category}) =>
       category: category,
     );
 
-const _emptyHistory = HistoryPage(records: [], total: 0, page: 1, pageSize: 20);
-const _emptyQueue = QueuePage(records: [], total: 0, page: 1, pageSize: 20);
+const _emptyHistory = SmsPage(records: [], total: 0, page: 1, pageSize: 20);
+const _emptyQueue = SmsPage(records: [], total: 0, page: 1, pageSize: 20);
 
 List<Override> _overrides({
-  QueuePage queue = _emptyQueue,
-  HistoryPage history = _emptyHistory,
+  SmsPage queue = _emptyQueue,
+  SmsPage history = _emptyHistory,
 }) => [
   queuedProvider.overrideWith((ref) => Stream.value(queue)),
   historyProvider.overrideWith((ref, q) async => history),
@@ -63,7 +63,7 @@ void main() {
     await _pump(
       tester,
       _overrides(
-        queue: QueuePage(
+        queue: SmsPage(
           records: [
             _sms('BankA', SmsStatus.queued),
             _sms('BankB', SmsStatus.queued),
@@ -88,7 +88,7 @@ void main() {
     await _pump(
       tester,
       _overrides(
-        queue: QueuePage(
+        queue: SmsPage(
           records: [
             _sms('BankA', SmsStatus.queued),
             _sms('BankB', SmsStatus.queued),
@@ -118,7 +118,7 @@ void main() {
   });
 
   testWidgets('history shows read-only labels and paginates', (tester) async {
-    final page = HistoryPage(
+    final page = SmsPage(
       records: [_sms('BRAC', SmsStatus.success, category: 'transaction')],
       total: 40,
       page: 1,
@@ -134,7 +134,7 @@ void main() {
     await _pump(
       tester,
       _overrides(
-        queue: QueuePage(
+        queue: SmsPage(
           records: [_sms('A', SmsStatus.queued)],
           total: 1,
           page: 1,
@@ -178,7 +178,7 @@ void main() {
   testWidgets('a failed history row exposes a per-row retry icon', (
     tester,
   ) async {
-    final page = HistoryPage(
+    final page = SmsPage(
       records: [_sms('BRAC', SmsStatus.failure)],
       total: 1,
       page: 1,
@@ -191,7 +191,7 @@ void main() {
   testWidgets('an ignored history row shows Ignored and no retry icon', (
     tester,
   ) async {
-    final page = HistoryPage(
+    final page = SmsPage(
       records: [_sms('EBL', SmsStatus.ignored)],
       total: 1,
       page: 1,
@@ -208,7 +208,7 @@ void main() {
   ) async {
     // Only financial rows in history -> no failure row -> no refresh icon at all,
     // even when there are failures counted elsewhere.
-    final page = HistoryPage(
+    final page = SmsPage(
       records: [_sms('BRAC', SmsStatus.success, category: 'transaction')],
       total: 1,
       page: 1,
@@ -225,12 +225,7 @@ void main() {
       when(() => fake.retryMessage(any())).thenAnswer((_) async {});
 
       final failed = _sms('BRAC', SmsStatus.failure);
-      final page = HistoryPage(
-        records: [failed],
-        total: 1,
-        page: 1,
-        pageSize: 20,
-      );
+      final page = SmsPage(records: [failed], total: 1, page: 1, pageSize: 20);
       await _pump(tester, [
         ..._overrides(history: page),
         appServicesProvider.overrideWithValue(fake),
@@ -253,7 +248,7 @@ void main() {
     await _pump(
       tester,
       _overrides(
-        queue: QueuePage(
+        queue: SmsPage(
           records: [_sms('Q0', SmsStatus.queued)],
           total: 40,
           page: 1,
@@ -271,7 +266,7 @@ void main() {
   testWidgets('refetches history when the search query changes', (
     tester,
   ) async {
-    final match = HistoryPage(
+    final match = SmsPage(
       records: [_sms('BRAC', SmsStatus.success, category: 'transaction')],
       total: 1,
       page: 1,
@@ -325,7 +320,7 @@ void main() {
   testWidgets('prev is disabled on the first page, next enabled', (
     tester,
   ) async {
-    final page = HistoryPage(
+    final page = SmsPage(
       records: [_sms('BRAC', SmsStatus.success, category: 'transaction')],
       total: 40,
       page: 1,
@@ -352,7 +347,7 @@ void main() {
     await _pump(
       tester,
       _overrides(
-        queue: QueuePage(
+        queue: SmsPage(
           records: [_sms('BankA', SmsStatus.queued)],
           total: 1,
           page: 1,

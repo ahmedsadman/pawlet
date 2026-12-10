@@ -97,7 +97,7 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
     );
   }
 
-  Widget _queueSection(QueuePage? page) {
+  Widget _queueSection(SmsPage? page) {
     final count = page?.total ?? 0;
     final records = page?.records ?? const <SmsRecord>[];
     final canExpand = count > 0;
@@ -132,7 +132,7 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
     );
   }
 
-  Widget _queuePagination(QueuePage page) {
+  Widget _queuePagination(SmsPage page) {
     final theme = Theme.of(context);
     void go(int p) => ref.read(queuePageIndexProvider.notifier).setPage(p);
     return Padding(
@@ -236,7 +236,7 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
     );
   }
 
-  Widget _historyBody(AsyncValue<HistoryPage> history) {
+  Widget _historyBody(AsyncValue<SmsPage> history) {
     return history.when(
       skipLoadingOnReload: true,
       loading: () => const SmsTilesSkeleton(),
@@ -264,7 +264,7 @@ class _MessagesPageState extends ConsumerState<MessagesPage> {
     );
   }
 
-  Widget _pagination(HistoryPage page) {
+  Widget _pagination(SmsPage page) {
     final theme = Theme.of(context);
     void go(int p) => ref.read(historyQueryProvider.notifier).setPage(p);
     return Padding(
