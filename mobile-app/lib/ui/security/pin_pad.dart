@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 const double _keySize = 72;
 
+/// Number of digits in the app PIN.
+const int kPinLength = 4;
+
 /// Row of dots showing how many PIN digits have been entered. Turns red in the
 /// [error] state.
 class PinDots extends StatelessWidget {

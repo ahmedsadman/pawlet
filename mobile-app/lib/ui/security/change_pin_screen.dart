@@ -23,12 +23,12 @@ class _ChangePinScreenState extends ConsumerState<ChangePinScreen> {
   String? _error;
 
   void _onDigit(String d) {
-    if (_pin.length >= 4) return;
+    if (_pin.length >= kPinLength) return;
     setState(() {
       _error = null;
       _pin += d;
     });
-    if (_pin.length == 4) _advance();
+    if (_pin.length == kPinLength) _advance();
   }
 
   void _onBackspace() {
@@ -104,7 +104,11 @@ class _ChangePinScreenState extends ConsumerState<ChangePinScreen> {
         title: copy.title,
         subtitle: copy.subtitle,
         error: _error,
-        dots: PinDots(length: 4, filled: _pin.length, error: _error != null),
+        dots: PinDots(
+          length: kPinLength,
+          filled: _pin.length,
+          error: _error != null,
+        ),
         pad: PinPad(onDigit: _onDigit, onBackspace: _onBackspace),
       ),
     );
