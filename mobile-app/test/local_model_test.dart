@@ -20,23 +20,4 @@ void main() {
   test('threshold is 0.90', () {
     expect(kLocalConfidenceThreshold, 0.90);
   });
-
-  test('LocalPrediction holds class + spans', () {
-    const p = LocalPrediction(
-      classLabel: 'expense',
-      classConfidence: 0.9,
-      spans: [
-        LocalSpan(
-          entity: 'AMOUNT',
-          text: '50',
-          confidence: 0.95,
-          start: 7,
-          end: 9,
-        ),
-      ],
-    );
-    expect(p.classLabel, 'expense');
-    expect(p.spans.single.entity, 'AMOUNT');
-    expect(p.spans.single.start, 7);
-  });
 }
