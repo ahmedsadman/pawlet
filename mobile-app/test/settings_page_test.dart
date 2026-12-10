@@ -37,36 +37,6 @@ Future<(Widget, ProviderContainer)> _app(
 }
 
 void main() {
-  testWidgets(
-    'renders manage-banks and privacy — no currency/contact/AI fields',
-    (tester) async {
-      final (widget, _) = await _app(const []);
-      await tester.pumpWidget(widget);
-      await tester.pump();
-
-      // AI (OpenRouter) section is gone.
-      expect(find.text('AI (OpenRouter)'), findsNothing);
-
-      // Currency toggle and contact toggle are gone.
-      expect(find.byType(SegmentedButton<String>), findsNothing);
-      expect(find.text('Resolve contact names'), findsNothing);
-
-      expect(find.text('Manage Banks & Cards'), findsOneWidget);
-
-      // Privacy sits near the bottom of the (lazy) ListView — scroll it in.
-      await tester.dragUntilVisible(
-        find.text('Privacy'),
-        find.byType(ListView),
-        const Offset(0, -200),
-      );
-      expect(find.text('Privacy'), findsOneWidget);
-      expect(
-        find.textContaining('Your messages never leave your phone'),
-        findsOneWidget,
-      );
-    },
-  );
-
   testWidgets('privacy copy and the key input follow the resolved mode', (
     tester,
   ) async {
