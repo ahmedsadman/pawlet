@@ -8,7 +8,6 @@ void main() {
     final range = resolveDateRange(DateRangePreset.allTime, now: now);
     expect(range.from, isNull);
     expect(range.to, isNull);
-    expect(range.isAll, isTrue);
   });
 
   test('last 7 days spans from start-of-day 7 days ago to end of today', () {

@@ -28,8 +28,6 @@ class DateRange {
   final DateTime? from;
   final DateTime? to;
 
-  bool get isAll => from == null && to == null;
-
   @override
   bool operator ==(Object other) =>
       other is DateRange && other.from == from && other.to == to;
