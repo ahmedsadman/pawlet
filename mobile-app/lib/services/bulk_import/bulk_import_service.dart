@@ -30,7 +30,7 @@ class BulkImportResult {
   /// Inbox messages walked — the denominator the user sees.
   final int scanned;
 
-  /// Finance rows (transactions + bills) written by this run.
+  /// Messages this run recorded as a transaction or bill.
   final int saved;
 
   /// True when the user stopped the pass early, in which case [scanned] and
