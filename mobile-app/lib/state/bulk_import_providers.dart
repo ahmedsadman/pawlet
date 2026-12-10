@@ -4,7 +4,6 @@ import '../services/bulk_import/bulk_import_service.dart';
 import '../services/bulk_import/inbox_reader.dart';
 import '../services/finance/finance_matcher.dart';
 import '../services/finance/finance_writer.dart';
-import '../utils/currency_format.dart';
 import 'providers.dart';
 
 /// The inbox import, sharing the UI isolate's already-loaded on-device model:
@@ -22,7 +21,6 @@ final bulkImportServiceProvider = Provider<BulkImportService>((ref) {
     local: services.localClassifier,
     financeWriter: FinanceWriter(db),
     financeMatcher: FinanceMatcher(db),
-    currency: () => kBaseCurrency,
     usdRate: services.exchangeRate.usdToBdt,
   );
 });

@@ -105,7 +105,6 @@ void main() {
         local: local,
         financeWriter: FinanceWriter(db, nowMs: () => now),
         financeMatcher: FinanceMatcher(db, nowMs: () => now),
-        currency: () => 'BDT',
         usdRate: () async => null,
         clock: () => now,
       );

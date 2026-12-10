@@ -539,7 +539,7 @@ void main() {
       () async {
         final db = await openTestDb();
         final bank = await insertBank(db, name: 'City');
-        final repo = FinanceRepository(db, currency: () => 'BDT');
+        final repo = FinanceRepository(db);
         await repo.insertManualTransaction(
           bankId: bank,
           amount: '5.00',

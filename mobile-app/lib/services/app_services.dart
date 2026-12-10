@@ -12,7 +12,6 @@ import '../data/secure_store.dart';
 import '../data/settings_repository.dart';
 import '../data/sms_repository.dart';
 import '../models/sms_record.dart';
-import '../utils/currency_format.dart';
 import 'auth/attestation_service.dart';
 import 'auth/play_integrity.dart';
 import 'background_worker.dart';
@@ -255,7 +254,6 @@ class AppServices {
       classifier: Classifier(llmProvider, local: localClassifier),
       financeWriter: FinanceWriter(database),
       isOnline: connectivity.isOnline,
-      currency: () => kBaseCurrency,
       // Offline, a fetch can only burn the 15s timeout on a request that cannot
       // succeed, on a path an incoming SMS drives synchronously — serve
       // whatever was cached instead.

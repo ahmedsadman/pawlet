@@ -9,6 +9,7 @@ import '../data/model_stats_repository.dart';
 import '../data/sms_repository.dart';
 import '../models/finance/bank.dart';
 import '../models/sms_record.dart';
+import '../utils/currency_format.dart';
 import 'classification/classifier.dart';
 import 'classification/sender_matcher.dart';
 import 'app_version.dart';
@@ -47,7 +48,6 @@ class ProcessingService {
     required this.classifier,
     required this.financeWriter,
     required this.isOnline,
-    required this.currency,
     this.usdBdtRate = _noRate,
     int Function()? clock,
     this.onCounts,
@@ -65,7 +65,6 @@ class ProcessingService {
   final Classifier classifier;
   final FinanceWriter financeWriter;
   final Future<bool> Function() isOnline;
-  final String Function() currency;
 
   /// Supplies the current USD→BDT rate (cached; null when unavailable). Called
   /// once per pass and threaded into classification so a confident USD message
@@ -188,7 +187,7 @@ class ProcessingService {
       await smsRepository.reclaimStale(_clock() - staleAfter.inMilliseconds);
 
       final banks = await banksRepository.list();
-      final cur = currency();
+      const cur = kBaseCurrency;
       final rate = await usdBdtRate();
       // Read once for the cheap pre-claim skip below; the decision to actually
       // call out is re-checked per record, since a pass can span several

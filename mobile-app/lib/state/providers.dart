@@ -22,7 +22,6 @@ import '../services/missed_sms_detector.dart';
 import '../services/power_status.dart';
 import '../services/processing_service.dart';
 import '../services/sms_listener.dart';
-import '../utils/currency_format.dart';
 
 /// Overridden in `main()` (and in tests) once async initialization completes.
 final sharedPreferencesProvider = Provider<SharedPreferences>(
@@ -50,10 +49,7 @@ final banksRepositoryProvider = Provider<BanksRepository>(
 );
 
 final financeRepositoryProvider = Provider<FinanceRepository>(
-  (ref) => FinanceRepository(
-    ref.watch(databaseProvider),
-    currency: () => kBaseCurrency,
-  ),
+  (ref) => FinanceRepository(ref.watch(databaseProvider)),
 );
 
 final secureStoreProvider = Provider<SecureStore>((ref) => SecureStore());
