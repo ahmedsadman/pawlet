@@ -24,6 +24,9 @@ const String kModelStatsFailuresKey = 'model_stats_failures';
 /// oldest day sent would otherwise fall outside it, and the 400 that follows
 /// marks the whole batch sent. Kept and sent share one window, so nothing is
 /// stored that could never go out.
+///
+/// The heartbeat log (`heartbeat_repository.dart`, `heartbeat_reporter.dart`)
+/// is kept and sent for the same window, through [oldestKeptDay].
 const int kModelStatsRetentionDays = 29;
 
 /// The UTC calendar day of [epochMs] as `YYYY-MM-DD` — the `day` key of
