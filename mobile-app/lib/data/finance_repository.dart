@@ -15,14 +15,11 @@ import '../utils/date_range.dart';
 import 'bank_catalog.dart';
 import 'database.dart';
 
-/// Wraps a finance read. [stale] is always false locally (kept for UI parity
-/// with the server-backed original, which served stale cache on network errors).
+/// Wraps a finance read.
 class CachedResult<T> {
-  const CachedResult({required this.data, this.stale = false, this.fetchedAt});
+  const CachedResult({required this.data});
 
   final T data;
-  final bool stale;
-  final DateTime? fetchedAt;
 }
 
 /// Reads finance data from the local sqflite database (trends, summary,

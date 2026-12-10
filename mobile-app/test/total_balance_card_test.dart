@@ -36,11 +36,9 @@ Future<void> _pump(
     ProviderScope(
       overrides: [
         overrideBalanceHidden(hidden),
-        banksProvider.overrideWith(
-          (ref) async => CachedResult(data: banks, stale: false),
-        ),
+        banksProvider.overrideWith((ref) async => CachedResult(data: banks)),
         currencyProvider.overrideWith(
-          (ref) async => const CachedResult(data: 'BDT', stale: false),
+          (ref) async => const CachedResult(data: 'BDT'),
         ),
       ],
       child: MaterialApp(

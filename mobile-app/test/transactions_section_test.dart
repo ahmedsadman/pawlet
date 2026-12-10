@@ -48,11 +48,10 @@ Future<void> _pump(
         settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
         overrideBalanceHidden(hidden),
         currencyProvider.overrideWith(
-          (ref) async => const CachedResult(data: 'BDT', stale: false),
+          (ref) async => const CachedResult(data: 'BDT'),
         ),
         transactionsProvider.overrideWith(
-          (ref, query) async =>
-              CachedResult(data: _page(query.page), stale: false),
+          (ref, query) async => CachedResult(data: _page(query.page)),
         ),
       ],
       child: MaterialApp(
@@ -89,7 +88,7 @@ Future<void> _pumpOne(WidgetTester tester, TransactionItem item) async {
       overrides: [
         settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
         currencyProvider.overrideWith(
-          (ref) async => const CachedResult(data: 'BDT', stale: false),
+          (ref) async => const CachedResult(data: 'BDT'),
         ),
         transactionsProvider.overrideWith(
           (ref, query) async => CachedResult(
@@ -100,7 +99,6 @@ Future<void> _pumpOne(WidgetTester tester, TransactionItem item) async {
               pageSize: 10,
               totals: const Totals(income: '0.00', expense: '30.00'),
             ),
-            stale: false,
           ),
         ),
       ],

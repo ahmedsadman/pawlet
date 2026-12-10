@@ -45,9 +45,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          banksProvider.overrideWith(
-            (ref) async => CachedResult(data: banks, stale: false),
-          ),
+          banksProvider.overrideWith((ref) async => CachedResult(data: banks)),
           ...extra,
         ],
         child: MaterialApp(

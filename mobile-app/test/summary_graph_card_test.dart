@@ -26,7 +26,7 @@ Future<void> _pump(
         settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
         overrideBalanceHidden(hidden),
         summaryProvider.overrideWith(
-          (ref, arg) async => CachedResult(data: summary, stale: false),
+          (ref, arg) async => CachedResult(data: summary),
         ),
       ],
       child: MaterialApp(

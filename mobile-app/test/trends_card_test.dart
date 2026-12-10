@@ -69,11 +69,9 @@ Future<void> _pump(
       overrides: [
         overrideBalanceHidden(hidden),
         currencyProvider.overrideWith(
-          (ref) async => const CachedResult(data: 'BDT', stale: false),
+          (ref) async => const CachedResult(data: 'BDT'),
         ),
-        trendsProvider.overrideWith(
-          (ref) async => CachedResult(data: trends, stale: false),
-        ),
+        trendsProvider.overrideWith((ref) async => CachedResult(data: trends)),
       ],
       child: MaterialApp(
         theme: AppTheme.theme,
@@ -191,16 +189,14 @@ void main() {
     addTearDown(tester.view.reset);
 
     final pending = Completer<CachedResult<Trends>>();
-    addTearDown(
-      () => pending.complete(CachedResult(data: _trends(), stale: false)),
-    );
+    addTearDown(() => pending.complete(CachedResult(data: _trends())));
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           overrideBalanceHidden(false),
           currencyProvider.overrideWith(
-            (ref) async => const CachedResult(data: 'BDT', stale: false),
+            (ref) async => const CachedResult(data: 'BDT'),
           ),
           trendsProvider.overrideWith((ref) => pending.future),
         ],
@@ -226,7 +222,7 @@ void main() {
         overrides: [
           overrideBalanceHidden(false),
           currencyProvider.overrideWith(
-            (ref) async => const CachedResult(data: 'BDT', stale: false),
+            (ref) async => const CachedResult(data: 'BDT'),
           ),
           trendsProvider.overrideWith(
             (ref) => Future<CachedResult<Trends>>.error(Exception('boom')),

@@ -63,11 +63,9 @@ Future<SharedPreferences> _pump(
       overrides: [
         settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
         overrideBalanceHidden(false),
-        banksProvider.overrideWith(
-          (ref) async => CachedResult(data: banks, stale: false),
-        ),
+        banksProvider.overrideWith((ref) async => CachedResult(data: banks)),
         currencyProvider.overrideWith(
-          (ref) async => const CachedResult(data: 'BDT', stale: false),
+          (ref) async => const CachedResult(data: 'BDT'),
         ),
         billsProvider.overrideWith((ref, query) async {
           queries?.add(query);
@@ -79,7 +77,6 @@ Future<SharedPreferences> _pump(
               page: query.page,
               pageSize: query.pageSize,
             ),
-            stale: false,
           );
         }),
         billTransactionsProvider.overrideWith((ref, billId) async => const []),
