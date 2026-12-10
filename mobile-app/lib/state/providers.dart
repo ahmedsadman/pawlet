@@ -216,9 +216,9 @@ final missedSmsDetectorProvider = Provider<MissedSmsDetector>(
   ),
 );
 
-/// Bottom-navigation tab indices (Finance, Messages, Settings).
+/// Bottom-navigation index of the Messages tab (tabs: Finance, Messages,
+/// Settings).
 const int kMessagesTabIndex = 1;
-const int kSettingsTabIndex = 2;
 
 /// The selected bottom-nav tab, held in a provider so any page can switch tabs.
 class SelectedTab extends Notifier<int> {
@@ -306,10 +306,7 @@ class DataRevisionSync {
     }
   }
 
-  void dispose() {
-    _timer?.cancel();
-    _timer = null;
-  }
+  void dispose() => pause();
 }
 
 /// Owns the [DataRevisionSync] for the app's lifetime (kept alive by RootShell).

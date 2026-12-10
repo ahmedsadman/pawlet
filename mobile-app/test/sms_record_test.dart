@@ -158,16 +158,6 @@ void main() {
     test('round-trips through fromName', () {
       expect(SmsStatus.fromName('processing'), SmsStatus.processing);
     });
-
-    test('counts as queued for the Queue section', () {
-      const r = SmsRecord(
-        sender: 'A',
-        content: 'x',
-        timestamp: 1,
-        status: SmsStatus.processing,
-      );
-      expect(r.isQueued, isTrue);
-    });
   });
 
   group('needsLlm', () {

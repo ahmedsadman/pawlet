@@ -12,15 +12,6 @@ import '../data/model_stats_repository.dart';
 import 'auth/attestation_service.dart';
 import 'upload_backoff.dart';
 
-/// First wait after a failed upload; see [kUploadBackoffBase].
-const Duration kModelStatsBackoffBase = kUploadBackoffBase;
-
-/// Longest wait after a failed upload, and the wait after a 403 or 404.
-const Duration kModelStatsBackoffCap = kUploadBackoffCap;
-
-/// Shortest wait a 429's `Retry-After` can set.
-const Duration kModelStatsRetryAfterMin = kUploadRetryAfterMin;
-
 /// Sends the on-device model's daily verdict counts to Pawlet's server
 /// (`POST /v1/model-stats`), so the admin dashboard can show how many messages
 /// the model settles without the LLM.
@@ -33,7 +24,7 @@ const Duration kModelStatsRetryAfterMin = kUploadRetryAfterMin;
 ///
 /// Never blocks or fails message processing: every error is swallowed and the
 /// rows simply stay unreported. A failed upload puts the next attempt off
-/// (see [kModelStatsBackoffBase]), across all isolates, so an outage does not
+/// (see [kUploadBackoffBase]), across all isolates, so an outage does not
 /// cost an attestation and a request per message.
 class ModelStatsReporter {
   ModelStatsReporter({
@@ -97,7 +88,7 @@ class ModelStatsReporter {
     final retryAt = await _repository.retryAt();
     if (retryAt != null &&
         startedAt < retryAt &&
-        retryAt - startedAt <= kModelStatsBackoffCap.inMilliseconds) {
+        retryAt - startedAt <= kUploadBackoffCap.inMilliseconds) {
       return;
     }
 
@@ -144,7 +135,7 @@ class ModelStatsReporter {
     } else if (code == 403 || code == 404) {
       // Banned (the session path handles that) or no endpoint: neither clears
       // up soon.
-      await _failed(fixed: kModelStatsBackoffCap);
+      await _failed(fixed: kUploadBackoffCap);
     } else if (code == 429) {
       await _failed(
         fixed: kUploadBackoff.retryAfter(resp.headers['retry-after'], _clock()),

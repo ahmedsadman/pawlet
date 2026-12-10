@@ -185,17 +185,6 @@ class SmsRepository {
     );
   }
 
-  /// Queued + in-flight records, oldest first (drives the Queue section).
-  Future<List<SmsRecord>> queued() => _query(
-    where: 'status IN (?, ?, ?)',
-    whereArgs: [
-      SmsStatus.queued.name,
-      SmsStatus.processing.name,
-      SmsStatus.sending.name,
-    ],
-    orderBy: 'timestamp ASC',
-  );
-
   /// One page of queued + in-flight records, oldest first (drives the Queue
   /// section's pagination). Pair with [countQueued] for the total.
   Future<List<SmsRecord>> queuedPage({
