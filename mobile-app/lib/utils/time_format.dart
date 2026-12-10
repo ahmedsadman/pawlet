@@ -22,8 +22,6 @@ const List<String> _months = [
   'Dec',
 ];
 
-String monthShort(DateTime date) => _months[date.month - 1];
-
 /// e.g. `Oct 2026` (bill statement period).
 String monthYearLabel(DateTime date) =>
     '${_months[date.month - 1]} ${date.year}';

@@ -216,11 +216,6 @@ class SmsRecord {
   /// for bills, failures, and rows read without the join.
   final TxType? transactionType;
 
-  bool get isQueued =>
-      status == SmsStatus.queued ||
-      status == SmsStatus.processing ||
-      status == SmsStatus.sending;
-
   /// Opaque key naming this message to Pawlet's server, identical on every
   /// retry, so the server counts the message as one LLM call however many
   /// times it is sent. Hashed from the row id and receive time, never the
