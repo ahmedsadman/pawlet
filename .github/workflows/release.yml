@@ -1,20 +1,17 @@
 name: release
 
+# Manual only: run it from the Actions tab ("Run workflow") when a build should
+# reach testers. Merging to main does not upload a build.
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - "mobile-app/lib/**"
-      - "mobile-app/android/**"
-      - "mobile-app/pubspec.yaml"
-      - "mobile-app/pubspec.lock"
-      - ".github/workflows/release.yml"
-      - ".github/workflows/checks.yml"
 
 permissions:
   contents: read
+
+# Two dispatches must not upload to Play at the same time.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   checks:
