@@ -176,8 +176,8 @@ Future<int?> findAndLinkBillForPayment(
       tx.bankId == null) {
     return null;
   }
-  final bank = await _bankIsCredit(db, tx.bankId!);
-  if (!bank) return null;
+  final isCredit = await _bankIsCredit(db, tx.bankId!);
+  if (!isCredit) return null;
 
   final amount = Decimal.parse(tx.amount);
   final start = tx.date - FinanceMatcher.billWindow.inMilliseconds;
