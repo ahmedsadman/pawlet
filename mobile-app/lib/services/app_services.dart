@@ -261,9 +261,7 @@ class AppServices {
           ? exchangeRate.usdToBdt()
           : exchangeRate.cachedUsdToBdt(),
       afterPass: matcher.runPending,
-      onCounts: (failed) async {
-        await notifications.reconcileFailures(failed);
-      },
+      onCounts: notifications.reconcileFailures,
       reschedule: (delay) => delay == null
           ? BackgroundWorker.cancelCatchUp()
           : BackgroundWorker.scheduleCatchUp(delay),
@@ -352,11 +350,7 @@ class AppServices {
   /// `DatabaseException(database_closed)` and the UI hangs on a loading skeleton
   /// until the app is restarted. The shared connection is released when the
   /// process dies.
-  Future<void> disposeStandalone() async {
-    _closeNetwork();
-    localClassifier.close();
-    exchangeRate.close();
-  }
+  Future<void> disposeStandalone() async => dispose();
 
   void _closeNetwork() {
     switch (llmProvider) {
