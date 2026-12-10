@@ -161,7 +161,7 @@ void main() {
     await reporter().maybeFlush();
 
     expect(await pending(), isEmpty);
-    expect(await repo.flushedAt(), start);
+    expect(await repo.schedule.flushedAt(), start);
   });
 
   test('waits six hours after an acknowledged flush', () async {
@@ -183,7 +183,7 @@ void main() {
   });
 
   test('honours a flush another isolate recorded', () async {
-    await repo.setFlushedAt(start - hour);
+    await repo.schedule.setFlushedAt(start - hour);
     await countVerdict(LocalVerdict.accepted);
 
     await reporter().maybeFlush();
@@ -196,7 +196,7 @@ void main() {
 
     expect(requests, isEmpty);
     expect(attestation.tokens, 0);
-    expect(await repo.flushedAt(), isNull);
+    expect(await repo.schedule.flushedAt(), isNull);
   });
 
   test('a 401 re-attests once and resends', () async {
@@ -211,7 +211,7 @@ void main() {
     ]);
     expect(attestation.forced, 1);
     expect(await pending(), isEmpty);
-    expect(await repo.flushedAt(), start);
+    expect(await repo.schedule.flushedAt(), start);
   });
 
   test('a second 401 gives up for now', () async {
@@ -222,7 +222,7 @@ void main() {
 
     expect(requests, hasLength(2));
     expect(await pending(), hasLength(1));
-    expect(await repo.flushedAt(), isNull);
+    expect(await repo.schedule.flushedAt(), isNull);
   });
 
   test('a 403 is not retried and stamps nothing', () async {
@@ -233,7 +233,7 @@ void main() {
 
     expect(requests, hasLength(1));
     expect(await pending(), hasLength(1));
-    expect(await repo.flushedAt(), isNull);
+    expect(await repo.schedule.flushedAt(), isNull);
     // The session path owns ban handling; the reporter does not report it.
     expect(attestation.rejected, isFalse);
   });
@@ -246,7 +246,7 @@ void main() {
 
     expect(requests, hasLength(1));
     expect(await pending(), isEmpty);
-    expect(await repo.flushedAt(), isNull);
+    expect(await repo.schedule.flushedAt(), isNull);
   });
 
   for (final code in const [404, 408, 429, 500, 503]) {
@@ -257,7 +257,7 @@ void main() {
       await reporter().maybeFlush();
 
       expect(await pending(), hasLength(1));
-      expect(await repo.flushedAt(), isNull);
+      expect(await repo.schedule.flushedAt(), isNull);
     });
   }
 
@@ -268,7 +268,7 @@ void main() {
     await expectLater(reporter().maybeFlush(), completes);
 
     expect(await pending(), hasLength(1));
-    expect(await repo.flushedAt(), isNull);
+    expect(await repo.schedule.flushedAt(), isNull);
   });
 
   test('no session means no request', () async {
@@ -377,7 +377,7 @@ void main() {
     expect(attestation.tokens, 0);
     expect(requests, isEmpty);
     expect(await pending(), hasLength(1));
-    expect(await repo.flushedAt(), isNull);
+    expect(await repo.schedule.flushedAt(), isNull);
   });
 
   test('a failing mode check counts as not proxy', () async {
@@ -388,7 +388,7 @@ void main() {
 
     expect(attestation.tokens, 0);
     expect(requests, isEmpty);
-    expect(await repo.flushedAt(), isNull);
+    expect(await repo.schedule.flushedAt(), isNull);
   });
 
   test('never throws, even with the database gone', () async {
@@ -409,7 +409,7 @@ void main() {
       await countVerdict(LocalVerdict.accepted);
       script = [answer];
       await reporter().maybeFlush();
-      final at = await repo.retryAt();
+      final at = await repo.schedule.retryAt();
       return at == null ? null : at - now;
     }
 
@@ -419,19 +419,19 @@ void main() {
     for (final code in const [500, 502, 503, 408]) {
       test('HTTP $code backs off 15 minutes', () async {
         expect(await failOnce(_status(code)), 15 * minute);
-        expect(await repo.failures(), 1);
+        expect(await repo.schedule.failures(), 1);
         expect(await pending(), hasLength(1));
       });
     }
 
     test('a network error backs off 15 minutes', () async {
       expect(await failOnce(http.ClientException('offline')), 15 * minute);
-      expect(await repo.failures(), 1);
+      expect(await repo.schedule.failures(), 1);
     });
 
     test('a timeout backs off 15 minutes', () async {
       expect(await failOnce(TimeoutException('slow')), 15 * minute);
-      expect(await repo.failures(), 1);
+      expect(await repo.schedule.failures(), 1);
     });
 
     test('no session backs off 15 minutes without a request', () async {
@@ -445,8 +445,8 @@ void main() {
       await reporter().maybeFlush();
 
       expect(requests, isEmpty);
-      expect(await repo.retryAt(), now + 15 * minute);
-      expect(await repo.failures(), 1);
+      expect(await repo.schedule.retryAt(), now + 15 * minute);
+      expect(await repo.schedule.failures(), 1);
     });
 
     test('a 401 after the re-attest backs off 15 minutes', () async {
@@ -456,14 +456,14 @@ void main() {
       await reporter().maybeFlush();
 
       expect(requests, hasLength(2));
-      expect(await repo.retryAt(), now + 15 * minute);
-      expect(await repo.failures(), 1);
+      expect(await repo.schedule.retryAt(), now + 15 * minute);
+      expect(await repo.schedule.failures(), 1);
     });
 
     for (final code in const [403, 404]) {
       test('HTTP $code backs off six hours', () async {
         expect(await failOnce(_status(code)), 6 * hour);
-        expect(await repo.failures(), 1);
+        expect(await repo.schedule.failures(), 1);
       });
     }
 
@@ -474,7 +474,7 @@ void main() {
         await countVerdict(LocalVerdict.accepted);
         script = [_status(500)];
         await r.maybeFlush();
-        final at = (await repo.retryAt())!;
+        final at = (await repo.schedule.retryAt())!;
         gaps.add(at - now);
         now = at;
       }
@@ -489,13 +489,13 @@ void main() {
         6 * hour,
         6 * hour,
       ]);
-      expect(await repo.failures(), 7);
+      expect(await repo.schedule.failures(), 7);
     });
 
     group('429', () {
       test('honours Retry-After in seconds', () async {
         expect(await failOnce(tooMany('120')), 120 * 1000);
-        expect(await repo.failures(), 1);
+        expect(await repo.schedule.failures(), 1);
       });
 
       test('honours Retry-After as an HTTP date', () async {
@@ -537,12 +537,12 @@ void main() {
       test('without Retry-After falls back to the doubling', () async {
         await setMeta(kModelStatsFailuresKey, 2);
         expect(await failOnce(tooMany(null)), hour);
-        expect(await repo.failures(), 3);
+        expect(await repo.schedule.failures(), 3);
       });
 
       test('an unparseable Retry-After falls back to the doubling', () async {
         expect(await failOnce(tooMany('soon')), 15 * minute);
-        expect(await repo.failures(), 1);
+        expect(await repo.schedule.failures(), 1);
       });
     });
 
@@ -555,8 +555,8 @@ void main() {
       await reporter().maybeFlush();
 
       expect(requests, hasLength(2));
-      expect(await repo.failures(), 0);
-      expect(await repo.retryAt(), isNull);
+      expect(await repo.schedule.failures(), 0);
+      expect(await repo.schedule.retryAt(), isNull);
     });
 
     test('leaving proxy mode leaves the backoff alone', () async {
@@ -568,8 +568,8 @@ void main() {
       await reporter().maybeFlush();
 
       expect(requests, isEmpty);
-      expect(await repo.failures(), 3);
-      expect(await repo.retryAt(), start - minute);
+      expect(await repo.schedule.failures(), 3);
+      expect(await repo.schedule.retryAt(), start - minute);
     });
 
     test('an empty payload leaves the backoff alone', () async {
@@ -580,23 +580,23 @@ void main() {
 
       expect(attestation.tokens, 0);
       expect(requests, isEmpty);
-      expect(await repo.failures(), 3);
-      expect(await repo.retryAt(), start - minute);
+      expect(await repo.schedule.failures(), 3);
+      expect(await repo.schedule.retryAt(), start - minute);
     });
 
     test('a 2xx clears the backoff', () async {
       await setMeta(kModelStatsFailuresKey, 3);
       await setMeta(kModelStatsRetryAtKey, start - minute);
       expect(await failOnce(_status(204)), isNull);
-      expect(await repo.failures(), 0);
-      expect(await repo.flushedAt(), start);
+      expect(await repo.schedule.failures(), 0);
+      expect(await repo.schedule.flushedAt(), start);
     });
 
     test('a 400 clears the backoff', () async {
       await setMeta(kModelStatsFailuresKey, 3);
       await setMeta(kModelStatsRetryAtKey, start - minute);
       expect(await failOnce(_status(400)), isNull);
-      expect(await repo.failures(), 0);
+      expect(await repo.schedule.failures(), 0);
       expect(await pending(), isEmpty);
     });
 
@@ -631,7 +631,7 @@ void main() {
       await r.maybeFlush();
       expect(requests, hasLength(2));
       expect(await pending(), isEmpty);
-      expect(await repo.retryAt(), isNull);
+      expect(await repo.schedule.retryAt(), isNull);
     });
 
     test('a six-hour backoff is honoured to the end', () async {
@@ -667,8 +667,8 @@ void main() {
       script = [_status(503)];
       await other.maybeFlush();
       expect(requests, hasLength(2));
-      expect(await repo.failures(), 2);
-      expect(await repo.retryAt(), now + 30 * minute);
+      expect(await repo.schedule.failures(), 2);
+      expect(await repo.schedule.retryAt(), now + 30 * minute);
     });
   });
 }

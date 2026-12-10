@@ -85,14 +85,14 @@ class ModelStatsReporter {
   Future<void> _flush() async {
     final startedAt = _clock();
     // A retry time too far ahead (the clock moved back) holds nothing off.
-    final retryAt = await _repository.retryAt();
+    final retryAt = await _repository.schedule.retryAt();
     if (retryAt != null &&
         startedAt < retryAt &&
         retryAt - startedAt <= kUploadBackoffCap.inMilliseconds) {
       return;
     }
 
-    final last = await _repository.flushedAt();
+    final last = await _repository.schedule.flushedAt();
     // A stamp in the future (the clock moved back) does not hold flushes off.
     if (last != null &&
         last <= startedAt &&
@@ -125,13 +125,13 @@ class ModelStatsReporter {
     final code = resp.statusCode;
     if (code >= 200 && code < 300) {
       await _repository.markReported(rows, startedAt);
-      await _repository.setFlushedAt(startedAt);
-      await _repository.clearBackoff();
+      await _repository.schedule.setFlushedAt(startedAt);
+      await _repository.schedule.clearBackoff();
     } else if (code == 400) {
       // A rejected payload is a bug; resending it would loop forever.
       if (kDebugMode) debugPrint('model stats: rejected (400): ${resp.body}');
       await _repository.markReported(rows, startedAt);
-      await _repository.clearBackoff();
+      await _repository.schedule.clearBackoff();
     } else if (code == 403 || code == 404) {
       // Banned (the session path handles that) or no endpoint: neither clears
       // up soon.
@@ -150,7 +150,7 @@ class ModelStatsReporter {
   /// the doubling backoff when null.
   Future<void> _failed({Duration? fixed}) {
     final now = _clock();
-    return _repository.recordFailure(
+    return _repository.schedule.recordFailure(
       (failures) =>
           now + (fixed ?? kUploadBackoff.forFailures(failures)).inMilliseconds,
     );

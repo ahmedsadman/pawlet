@@ -313,11 +313,11 @@ void main() {
   });
 
   test('flushedAt round-trips through app_meta', () async {
-    expect(await repo.flushedAt(), isNull);
+    expect(await repo.schedule.flushedAt(), isNull);
 
-    await repo.setFlushedAt(now);
+    await repo.schedule.setFlushedAt(now);
 
-    expect(await repo.flushedAt(), now);
+    expect(await repo.schedule.flushedAt(), now);
     final meta = await db.query(
       'app_meta',
       where: 'key = ?',
@@ -327,14 +327,14 @@ void main() {
   });
 
   test('recordFailure counts failures and sets the retry time', () async {
-    expect(await repo.failures(), 0);
-    expect(await repo.retryAt(), isNull);
+    expect(await repo.schedule.failures(), 0);
+    expect(await repo.schedule.retryAt(), isNull);
 
-    await repo.recordFailure((f) => now + f);
-    await repo.recordFailure((f) => now + f * 10);
+    await repo.schedule.recordFailure((f) => now + f);
+    await repo.schedule.recordFailure((f) => now + f * 10);
 
-    expect(await repo.failures(), 2);
-    expect(await repo.retryAt(), now + 20);
+    expect(await repo.schedule.failures(), 2);
+    expect(await repo.schedule.retryAt(), now + 20);
     final meta = await db.query(
       'app_meta',
       where: 'key IN (?, ?)',
@@ -344,13 +344,13 @@ void main() {
   });
 
   test('clearBackoff forgets failures and leaves the throttle', () async {
-    await repo.setFlushedAt(now);
-    await repo.recordFailure((f) => now + f);
+    await repo.schedule.setFlushedAt(now);
+    await repo.schedule.recordFailure((f) => now + f);
 
-    await repo.clearBackoff();
+    await repo.schedule.clearBackoff();
 
-    expect(await repo.failures(), 0);
-    expect(await repo.retryAt(), isNull);
-    expect(await repo.flushedAt(), now);
+    expect(await repo.schedule.failures(), 0);
+    expect(await repo.schedule.retryAt(), isNull);
+    expect(await repo.schedule.flushedAt(), now);
   });
 }
