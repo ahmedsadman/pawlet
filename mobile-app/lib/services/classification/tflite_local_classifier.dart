@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:dart_bert_tokenizer/dart_bert_tokenizer.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:tflite_flutter/tflite_flutter.dart';
 
@@ -18,6 +19,11 @@ import 'local_model.dart';
 /// (not per message) — the per-call resize/realloc on the big graph was itself a
 /// source of jank. The interpreter + tokenizer load lazily once and are reused;
 /// a load failure is remembered so later messages skip to the LLM fallback.
+///
+/// Calls to [infer] run one at a time: [IsolateInterpreter] silently skips a run
+/// while another is in flight, which would leave the zero-filled output buffers
+/// to be decoded as a bogus low-confidence prediction. Live processing and a
+/// bulk import share one instance, so their calls can overlap.
 class TfliteLocalClassifier implements LocalClassifier {
   TfliteLocalClassifier({
     this.modelAsset = 'assets/model/model.tflite',
@@ -43,6 +49,8 @@ class TfliteLocalClassifier implements LocalClassifier {
   late int _classOut;
   late int _nerOut;
   bool _initFailed = false;
+  // Completes when the latest queued inference finishes; each call chains on it.
+  Future<void> _tail = Future.value();
 
   Future<bool> _ensureLoaded() async {
     if (_interpreter != null && _isolate != null && _tokenizer != null) {
@@ -96,7 +104,15 @@ class TfliteLocalClassifier implements LocalClassifier {
   }
 
   @override
-  Future<LocalPrediction?> infer(String content) async {
+  Future<LocalPrediction?> infer(String content) {
+    final result = _tail.then((_) => runInference(content));
+    _tail = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+
+  /// One inference; [infer] serializes calls to it.
+  @visibleForTesting
+  Future<LocalPrediction?> runInference(String content) async {
     if (!await _ensureLoaded()) return null;
     final tokenizer = _tokenizer!;
     final isolate = _isolate!;
