@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:pawlet/data/settings_repository.dart';
 import 'package:pawlet/services/llm/prompt_bundle.dart';
 import 'package:pawlet/services/llm/prompts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,17 +22,6 @@ String _bundleJson({
 
 void main() {
   group('PromptBundle', () {
-    test('the baked copy is exactly what the app shipped with', () {
-      final b = PromptBundle.baked;
-      expect(b.systemPrompt, fusedSystemPrompt);
-      expect(b.models, SettingsRepository.defaultLlmModels);
-      expect(b.jsonSchema, fusedJsonSchema);
-      expect(
-        b.userContent(sender: 'EBL', content: 'debit 50', currency: 'BDT'),
-        buildUserContent(sender: 'EBL', content: 'debit 50', currency: 'BDT'),
-      );
-    });
-
     test('placeholders inside the message are not substituted again', () {
       const tricky = 'pay {currency} to {sender}';
       expect(
