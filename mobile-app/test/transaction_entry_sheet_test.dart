@@ -48,9 +48,6 @@ void main() {
           banksProvider.overrideWith(
             (ref) async => CachedResult(data: banks, stale: false),
           ),
-          currencyProvider.overrideWith(
-            (ref) async => const CachedResult(data: 'BDT', stale: false),
-          ),
           ...extra,
         ],
         child: MaterialApp(
