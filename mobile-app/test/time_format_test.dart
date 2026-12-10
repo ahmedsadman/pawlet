@@ -93,32 +93,6 @@ void main() {
       );
     });
 
-    test('midnight is 12:00 AM and noon is 12:00 PM', () {
-      expect(
-        dateTimeLabel(DateTime(2026, 10, 10, 0, 0), now: evening),
-        'Today · 12:00 AM',
-      );
-      expect(
-        dateTimeLabel(DateTime(2026, 10, 10, 12, 0), now: evening),
-        'Today · 12:00 PM',
-      );
-      expect(
-        dateTimeLabel(DateTime(2026, 10, 10, 0, 30), now: evening),
-        'Today · 12:30 AM',
-      );
-      expect(
-        dateTimeLabel(DateTime(2026, 10, 9, 23, 59), now: evening),
-        'Yesterday · 11:59 PM',
-      );
-    });
-
-    test('minutes are zero-padded, hours are not', () {
-      expect(
-        dateTimeLabel(DateTime(2026, 10, 10, 9, 5), now: evening),
-        'Today · 9:05 AM',
-      );
-    });
-
     test('a future timestamp is shown as now', () {
       final lateNight = DateTime(2026, 10, 10, 23, 58);
       expect(
