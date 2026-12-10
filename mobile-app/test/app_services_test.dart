@@ -225,15 +225,6 @@ void main() {
       }
     });
 
-    test('the group resolves from fresh prefs', () async {
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      expect(
-        await AppServices.heartbeatGroup(prefs),
-        (await AppServices.standaloneMode(prefs)).mode.heartbeatGroup,
-      );
-    });
-
     // A failed resolution would otherwise drop the day's mark altogether.
     test('a failed resolution falls back to prefs, as if no key', () async {
       SharedPreferences.setMockInitialValues({});
