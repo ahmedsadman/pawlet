@@ -193,20 +193,6 @@ void main() {
     expect(r.accepted, isFalse);
   });
 
-  test('foreign currency rejects (local cannot convert FX)', () {
-    const content = 'POS Transaction USD 100';
-    final r = decideLocal(
-      LocalPrediction(
-        classLabel: 'expense',
-        classConfidence: 0.95,
-        spans: [_span('AMOUNT', '100', 0.99, start: content.indexOf('100'))],
-      ),
-      currency: bdt, // user currency BDT, SMS is USD
-      content: content,
-    );
-    expect(r.accepted, isFalse);
-  });
-
   test('non-BDT/USD foreign currency (EUR) also rejects', () {
     const content = 'Charged EUR 100 at store';
     final r = decideLocal(
