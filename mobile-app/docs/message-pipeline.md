@@ -221,7 +221,7 @@ all (§5):
      It needs two things: connectivity, and the single global LLM slot (`processing →
      sending`). Missing either, the row is **deferred, not failed** — see §5. With both,
      the message goes to a *single* OpenRouter request carrying a static ordered fallback
-     list of structured-output-capable models (from `SettingsRepository.defaultLlmModels`).
+     list of structured-output-capable models (from `bakedOpenRouterModels` in `lib/services/llm/prompts.dart`).
      The request uses strict structured output (`response_format: {type: json_schema,
      json_schema: <schema>}`) with `provider: {require_parameters: true}` so every
      fallback hop enforces the schema. OpenRouter tries the models in order server-side
