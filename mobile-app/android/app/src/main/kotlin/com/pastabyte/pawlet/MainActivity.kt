@@ -19,7 +19,7 @@ import io.flutter.plugin.common.MethodChannel
 // FlutterFragmentActivity (not FlutterActivity) is required by local_auth so the
 // biometric prompt can attach to a FragmentActivity.
 class MainActivity : FlutterFragmentActivity() {
-    private val channelName = "pawlet/security"
+    private val securityChannelName = "pawlet/security"
     private val installChannelName = "pawlet/install"
     private val integrityChannelName = "pawlet/integrity"
     private val powerChannelName = "pawlet/power"
@@ -65,7 +65,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, securityChannelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "consumeScreenOff" -> {
