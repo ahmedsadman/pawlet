@@ -495,8 +495,9 @@ class ProcessingService {
   }
 
   /// Writes the finance record for a decided [outcome] and closes the row out.
-  /// Returns whether persistent state changed: true when the terminal status
-  /// write landed OR when FinanceWriter.apply actually wrote a finance row.
+  /// Returns whether persistent state changed: for an `ignored` label, whether
+  /// the terminal status write landed; otherwise always true, since
+  /// FinanceWriter.apply recorded the message as a transaction or bill.
   ///
   /// The claim is re-checked BEFORE [FinanceWriter.apply], not left to the
   /// guarded status write alone, because `apply` is irreversible: it inserts
@@ -550,7 +551,7 @@ class ProcessingService {
         heldSince: heldSince,
       );
     }
-    final statusWritten = await smsRepository.updateStatus(
+    await smsRepository.updateStatus(
       id,
       SmsStatus.success,
       attempts: record.attempts,
@@ -561,12 +562,9 @@ class ProcessingService {
       processedAt: _clock(),
       heldSince: heldSince,
     );
-    // Count as progress when either the status write landed OR a finance row
-    // was committed: a written transaction/bill is persistent state change even
-    // if the status write was rejected, and must trigger the dataRevision bump
-    // so the UI re-reads and shows the new row. The retry's apply dedupes it to
-    // ignored/noRecord, so the SMS row eventually settles to match.
-    return statusWritten || label != 'ignored';
+    // A committed finance row counts as progress even if the guarded status
+    // write was rejected, so the dataRevision bump still shows it.
+    return true;
   }
 
   /// Releases a claimed row back to the queue, unchanged and still due.
