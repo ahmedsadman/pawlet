@@ -117,11 +117,18 @@ class MainActivity : FlutterFragmentActivity() {
                 flutterEngine.dartExecutor.binaryMessenger,
                 debugChannelName,
             )
-            registerReceiver(
-                injectReceiver,
-                IntentFilter(injectAction),
-                Context.RECEIVER_EXPORTED,
-            )
+            // The flags overload only exists from API 26, but minSdk is 24; the
+            // export flag is only required from API 33, and before that a
+            // receiver registered without it is exported anyway.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(
+                    injectReceiver,
+                    IntentFilter(injectAction),
+                    Context.RECEIVER_EXPORTED,
+                )
+            } else {
+                registerReceiver(injectReceiver, IntentFilter(injectAction))
+            }
         }
     }
 
