@@ -8,6 +8,7 @@ import '../services/backup_service.dart';
 import '../state/finance_providers.dart';
 import '../state/messages_providers.dart';
 import '../state/providers.dart';
+import 'widgets/confirm_dialog.dart';
 
 /// Default name offered in the save dialog, e.g.
 /// `pawlet-backup-2026-10-21-1430.json` (local time).
@@ -59,27 +60,15 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
   }
 
   Future<void> _restore() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Restore from backup?'),
-        content: const Text(
+    final confirmed = await confirmDialog(
+      context,
+      title: 'Restore from backup?',
+      message:
           'This replaces all current data on this device with the contents of '
           'the backup file. This cannot be undone.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Restore'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Restore',
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
 
     final picked = await FilePicker.pickFiles(
       type: FileType.custom,

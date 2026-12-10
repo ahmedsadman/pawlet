@@ -7,6 +7,7 @@ import '../models/finance/bank.dart';
 import '../state/finance_providers.dart';
 import '../state/providers.dart';
 import '../theme/catppuccin_theme.dart';
+import 'widgets/confirm_dialog.dart';
 
 /// Bank management: list, add, edit and delete the accounts whose SMS Pawlet
 /// watches. Built from the same components/theme as the Finance tab.
@@ -29,27 +30,15 @@ class BanksPage extends ConsumerWidget {
     WidgetRef ref,
     Bank bank,
   ) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete bank?'),
-        content: Text(
+    final ok = await confirmDialog(
+      context,
+      title: 'Delete bank?',
+      message:
           'Remove "${bank.name}"? Its transactions and bills stay, but new SMS '
           'from it will no longer be recognized.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Delete',
     );
-    if (ok != true) return;
+    if (!ok) return;
     await ref.read(banksRepositoryProvider).delete(bank.id);
     refreshAllFinance(ref);
   }

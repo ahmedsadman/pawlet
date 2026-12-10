@@ -8,6 +8,7 @@ import '../../../state/providers.dart';
 import '../../../theme/catppuccin_theme.dart';
 import '../../../utils/currency_format.dart';
 import '../../../utils/time_format.dart';
+import '../confirm_dialog.dart';
 import '../skeleton.dart';
 import 'backing_message.dart';
 import 'finance_badge.dart';
@@ -45,26 +46,14 @@ class _BillSheetState extends ConsumerState<BillSheet> {
     final bill = widget.bill;
     final markPaid = !bill.isPaid;
     if (!markPaid && bill.linkedTransactionIds.isNotEmpty) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Mark as unpaid?'),
-          content: const Text(
+      final ok = await confirmDialog(
+        context,
+        title: 'Mark as unpaid?',
+        message:
             "This unlinks the payment. Pawlet won't auto-match this bill again.",
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Unlink'),
-            ),
-          ],
-        ),
+        confirmLabel: 'Unlink',
       );
-      if (ok != true || !mounted) return;
+      if (!ok || !mounted) return;
     }
     final revision = ref.read(dataRevisionProvider.notifier);
     setState(() {
