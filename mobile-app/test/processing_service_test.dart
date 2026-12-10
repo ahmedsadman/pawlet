@@ -162,7 +162,6 @@ void main() {
     classifier: Classifier(llm, local: local),
     financeWriter: FinanceWriter(db, nowMs: () => now),
     isOnline: isOnline ?? () async => online,
-    currency: () => 'BDT',
     clock: () => now,
     onCounts: onCounts,
     reschedule: reschedule,
@@ -229,7 +228,6 @@ void main() {
         classifier: Classifier(llm, local: local),
         financeWriter: FinanceWriter(db, nowMs: () => now),
         isOnline: () async => true,
-        currency: () => 'BDT',
         usdBdtRate: () async {
           rateCalls++;
           return Decimal.parse('120');
@@ -397,7 +395,6 @@ void main() {
         classifier: Classifier(llm),
         financeWriter: FinanceWriter(db, nowMs: () => now),
         isOnline: () async => true,
-        currency: () => 'BDT',
         clock: () => now,
         afterPass: () async => afterPassRuns++,
       ).process();
@@ -520,7 +517,6 @@ void main() {
         classifier: Classifier(llm, local: local),
         financeWriter: FinanceWriter(db, nowMs: () => now),
         isOnline: () async => true,
-        currency: () => 'BDT',
         clock: () => now,
       ).process();
 
@@ -552,7 +548,6 @@ void main() {
         classifier: Classifier(llm, local: local),
         financeWriter: FinanceWriter(db, nowMs: () => now),
         isOnline: () async => true,
-        currency: () => 'BDT',
         clock: () => now,
       ).process();
 
@@ -1421,7 +1416,6 @@ void main() {
       classifier: Classifier(null, local: local),
       financeWriter: FinanceWriter(db, nowMs: () => now),
       isOnline: isOnline ?? () async => online,
-      currency: () => 'BDT',
       clock: () => now,
     );
 
@@ -1626,7 +1620,6 @@ void main() {
           classifier: Classifier(llm, local: local),
           financeWriter: _ThrowOnceWriter(db, nowMs: () => now),
           isOnline: () async => true,
-          currency: () => 'BDT',
           clock: () => now,
         );
 
@@ -1696,7 +1689,6 @@ void main() {
       classifier: Classifier(llm, local: local),
       financeWriter: writer ?? FinanceWriter(db, nowMs: () => now),
       isOnline: () async => online,
-      currency: () => 'BDT',
       clock: () => now,
       modelStats: stats,
       appVersionCode: version ?? (() async => 21),
@@ -1919,7 +1911,6 @@ void main() {
         classifier: Classifier(_FakeLlm(), local: _FnLocal(_localExpense)),
         financeWriter: FinanceWriter(db, nowMs: () => now),
         isOnline: () async => true,
-        currency: () => 'BDT',
         clock: () => now,
         modelStats: stats,
         appVersionCode: () async => 21,
@@ -2010,7 +2001,6 @@ void main() {
       classifier: Classifier(llm, local: local),
       financeWriter: FinanceWriter(db, nowMs: () => now),
       isOnline: isOnline ?? () async => online,
-      currency: () => 'BDT',
       clock: () => now,
       modelStats: stats,
       appVersionCode: () async => 21,
@@ -2167,7 +2157,6 @@ void main() {
       classifier: Classifier(_FakeLlm(result: _expense())),
       financeWriter: FinanceWriter(db, nowMs: () => now),
       isOnline: () async => true,
-      currency: () => 'BDT',
       clock: () => now,
       onPassEnd: hook,
     );

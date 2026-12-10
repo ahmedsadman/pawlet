@@ -10,6 +10,7 @@ import '../models/finance/transaction.dart';
 import '../models/finance/transactions_page.dart';
 import '../models/finance/trends.dart';
 import '../models/finance/tx_query.dart';
+import '../utils/currency_format.dart';
 import '../utils/date_range.dart';
 import 'bank_catalog.dart';
 import 'database.dart';
@@ -28,11 +29,9 @@ class CachedResult<T> {
 /// paginated transactions with totals, bills). Transfers are excluded from
 /// income/expense aggregates everywhere.
 class FinanceRepository {
-  FinanceRepository(this._db, {String Function()? currency})
-    : _currency = currency ?? (() => 'BDT');
+  FinanceRepository(this._db);
 
   final Database _db;
-  final String Function() _currency;
 
   // Trend window sizing and "flat" thresholds — mirror backend transactions.py.
   static const int _windowMonths = 3;
@@ -72,7 +71,7 @@ class FinanceRepository {
 
   // ---- simple reads -------------------------------------------------------
 
-  Future<CachedResult<String>> currency() async => _ok(_currency());
+  Future<CachedResult<String>> currency() async => _ok(kBaseCurrency);
 
   Future<CachedResult<List<Bank>>> banks() async {
     final rows = await _db.query(
@@ -189,7 +188,7 @@ class FinanceRepository {
       'message_id': null,
       'bank_id': bankId,
       'normalized_amount': amount,
-      'normalized_currency': currency ?? _currency(),
+      'normalized_currency': currency ?? kBaseCurrency,
       'type': type.value,
       'date': ms,
       'created_at': ms,

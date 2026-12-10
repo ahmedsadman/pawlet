@@ -60,7 +60,6 @@ _blockingBundle() {
     classifier: Classifier(null, local: local),
     financeWriter: FinanceWriter(db),
     isOnline: () async => true,
-    currency: () => 'BDT',
   );
   final services = AppServices(
     database: db,

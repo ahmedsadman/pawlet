@@ -5,6 +5,7 @@ import '../../data/banks_repository.dart';
 import '../../data/sms_repository.dart';
 import '../../models/finance/bank.dart';
 import '../../models/sms_record.dart';
+import '../../utils/currency_format.dart';
 import '../classification/classifier.dart';
 import '../classification/local_classifier.dart';
 import '../classification/local_gate.dart';
@@ -59,7 +60,6 @@ class BulkImportService {
     required this.local,
     required this.financeWriter,
     required this.financeMatcher,
-    required this.currency,
     required this.usdRate,
     int Function()? clock,
   }) : _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
@@ -70,7 +70,6 @@ class BulkImportService {
   final LocalClassifier local;
   final FinanceWriter financeWriter;
   final FinanceMatcher financeMatcher;
-  final String Function() currency;
   final Future<Decimal?> Function() usdRate;
   final int Function() _clock;
 
@@ -95,7 +94,7 @@ class BulkImportService {
     // Mutable: an account created mid-pass has to be visible to the messages
     // that follow, otherwise the next message from that sender creates another.
     final banks = [...await banksRepository.list()];
-    final cur = currency();
+    const cur = kBaseCurrency;
     final rate = await usdRate();
 
     var scanned = 0;
