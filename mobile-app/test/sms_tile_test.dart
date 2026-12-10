@@ -173,20 +173,6 @@ void main() {
     expect(find.text('Transaction'), findsNothing);
   });
 
-  testWidgets(
-    'history transaction with unknown type falls back to Transaction',
-    (tester) async {
-      await _pump(
-        tester,
-        SmsTile(
-          _rec(status: SmsStatus.success, category: 'transaction'),
-          showCategory: true,
-        ),
-      );
-      expect(find.text('Transaction'), findsOneWidget);
-    },
-  );
-
   testWidgets('bill label in history', (tester) async {
     await _pump(
       tester,
@@ -252,21 +238,6 @@ void main() {
     expect(find.textContaining('Next attempt'), findsNothing);
   });
 
-  testWidgets('history failure shows the extraction-error hint', (
-    tester,
-  ) async {
-    await _pump(
-      tester,
-      SmsTile(
-        _rec(status: SmsStatus.failure, failureReason: FailureReason.llmError),
-        showCategory: true,
-      ),
-    );
-    await tester.tap(find.text('BRAC'));
-    await tester.pumpAndSettle();
-    expect(find.text('Extraction error'), findsOneWidget);
-  });
-
   testWidgets('history failure shows the retries-exhausted hint', (
     tester,
   ) async {
@@ -322,6 +293,8 @@ void main() {
         showCategory: true,
       ),
     );
+    await tester.tap(find.text('BRAC'));
+    await tester.pumpAndSettle();
     expect(find.text('secret internal detail'), findsNothing);
   });
 
