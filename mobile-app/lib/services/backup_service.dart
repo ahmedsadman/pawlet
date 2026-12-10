@@ -1,8 +1,3 @@
-// Private fields fed by named constructor params can't use `this._field`
-// initializing formals (named params can't be private), so the assignments in
-// the constructor are intentional.
-// ignore_for_file: prefer_initializing_formals
-
 import 'dart:convert';
 
 import 'package:sqflite/sqflite.dart';
@@ -29,11 +24,7 @@ class BackupFormatException implements Exception {
 /// (SharedPreferences has no shared transaction); they are non-referential, so
 /// a settings write failing after the DB restore leaves the DB intact.
 class BackupService {
-  // Named params can't be private, so `this._db`/`this._settings` initializing
-  // formals aren't possible here — assign the private fields explicitly.
-  BackupService({required Database db, required SettingsRepository settings})
-    : _db = db,
-      _settings = settings;
+  BackupService({required this._db, required this._settings});
 
   final Database _db;
   final SettingsRepository _settings;

@@ -1,7 +1,3 @@
-// Private fields fed by named constructor params are assigned explicitly, as
-// elsewhere in the app.
-// ignore_for_file: prefer_initializing_formals
-
 import 'dart:async';
 import 'dart:convert';
 
@@ -65,19 +61,15 @@ String requestHash(String installId, String challenge) =>
 class AttestationService {
   AttestationService({
     required this.apiBase,
-    required SecureStore store,
-    required PlayIntegrity integrity,
-    required Future<void> Function() onIneligible,
+    required this._store,
+    required this._integrity,
+    required this._onIneligible,
     http.Client? client,
     DateTime Function()? now,
-    Duration integrityTimeout = AttestationService.integrityTimeout,
-  }) : _store = store,
-       _integrity = integrity,
-       _onIneligible = onIneligible,
-       _client = client ?? http.Client(),
+    this._integrityTimeout = AttestationService.integrityTimeout,
+  }) : _client = client ?? http.Client(),
        _ownsClient = client == null,
-       _now = now ?? DateTime.now,
-       _integrityTimeout = integrityTimeout;
+       _now = now ?? DateTime.now;
 
   final String apiBase;
   final SecureStore _store;
