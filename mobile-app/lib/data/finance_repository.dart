@@ -300,10 +300,15 @@ class FinanceRepository {
   // ---- trends -------------------------------------------------------------
 
   Future<CachedResult<Trends>> trends() async {
-    final totals = await _monthlyIncomeExpense();
-    final firstMonth = totals.isEmpty
+    // Only the first month with activity needs data older than the windows.
+    final firstRows = await _db.rawQuery(
+      'SELECT MIN(date) AS d FROM ${AppDatabase.transactionsTable} '
+      "WHERE type IN ('income', 'expense')",
+    );
+    final firstDate = firstRows.first['d'] as int?;
+    final firstMonth = firstDate == null
         ? null
-        : totals.keys.reduce((a, b) => a < b ? a : b);
+        : _monthIndex(DateTime.fromMillisecondsSinceEpoch(firstDate));
 
     final now = DateTime.now();
     final currentMonth = _monthIndex(DateTime(now.year, now.month, 1));
@@ -311,6 +316,9 @@ class FinanceRepository {
     final sparkWindow = [
       for (var o = -_sparkMonths; o < 0; o++) currentMonth + o,
     ];
+    final totals = await _monthlyIncomeExpense(
+      from: _monthIndexToDate(sparkWindow.first),
+    );
     final priorWindow = sparkWindow.sublist(0, _windowMonths);
     final recentWindow = sparkWindow.sublist(_windowMonths);
 

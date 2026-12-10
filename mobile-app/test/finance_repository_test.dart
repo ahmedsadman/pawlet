@@ -281,6 +281,45 @@ void main() {
       await db.close();
     });
 
+    test(
+      'activity older than the spark window still counts window months',
+      () async {
+        final db = await openTestDb();
+        final now = DateTime.now();
+        Future<void> seedExpense(int monthsAgo, num amount) async {
+          final date = DateTime(now.year, now.month - monthsAgo, 15);
+          final m = await insertSms(
+            db,
+            sender: 'E',
+            ts: date.millisecondsSinceEpoch,
+          );
+          await insertTx(
+            db,
+            messageId: m,
+            amount: '$amount',
+            type: 'expense',
+            date: date,
+          );
+        }
+
+        // Outside the 6-month spark window: only sets the first active month.
+        await seedExpense(12, 999);
+        await seedExpense(5, 60); // prior window (m-6..m-4)
+        await seedExpense(2, 120); // recent window (m-3..m-1)
+
+        final repo = FinanceRepository(db);
+        final trends = (await repo.trends()).data;
+
+        // All three prior months count (n = 3), not just those from m-5 on.
+        expect(_n(trends.spend.priorAvg), 20); // 60 / 3
+        expect(_n(trends.spend.recentAvg), 40); // 120 / 3
+        expect(_n(trends.spend.changePct!), 100); // (40-20)/20*100
+        expect(trends.spend.direction, TrendDirection.up);
+        expect(trends.spend.spark.map(_n), [0, 60, 0, 0, 120, 0]);
+        await db.close();
+      },
+    );
+
     test('flat baseline yields a "new" direction', () async {
       final db = await openTestDb();
       final repo = FinanceRepository(db);
