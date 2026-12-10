@@ -1,4 +1,4 @@
-/// A bank account (deposit) or credit card, as returned by `GET /api/banks`.
+/// A bank account (deposit) or credit card.
 class Bank {
   const Bank({
     required this.id,
@@ -39,16 +39,4 @@ class Bank {
     final parts = digits.split('|');
     return parts.length == 2 ? parts[1] : null;
   }
-
-  factory Bank.fromJson(Map<String, dynamic> json) => Bank(
-    id: json['id'] as int,
-    name: json['name'] as String,
-    accountType: json['account_type'] as String,
-    cardDigits: json['card_digits'] as String?,
-    lastBalance: json['last_balance']?.toString(),
-    lastBalanceAt: json['last_balance_at'] == null
-        ? null
-        : DateTime.parse(json['last_balance_at'] as String),
-    createdAt: DateTime.parse(json['created_at'] as String),
-  );
 }

@@ -1,4 +1,4 @@
-/// One month's income/expense totals from `GET /api/transactions/summary`.
+/// One month's income/expense totals.
 class SummaryBucket {
   const SummaryBucket({
     required this.monthStart,
@@ -14,12 +14,6 @@ class SummaryBucket {
 
   double get incomeValue => double.tryParse(income) ?? 0;
   double get expenseValue => double.tryParse(expense) ?? 0;
-
-  factory SummaryBucket.fromJson(Map<String, dynamic> json) => SummaryBucket(
-    monthStart: DateTime.parse(json['month_start'] as String),
-    income: json['income'].toString(),
-    expense: json['expense'].toString(),
-  );
 }
 
 /// Monthly income-vs-expense series backing the summary graph.
@@ -29,10 +23,4 @@ class Summary {
   final List<SummaryBucket> series;
 
   bool get isEmpty => series.isEmpty;
-
-  factory Summary.fromJson(Map<String, dynamic> json) => Summary(
-    series: (json['series'] as List)
-        .map((e) => SummaryBucket.fromJson(e as Map<String, dynamic>))
-        .toList(),
-  );
 }

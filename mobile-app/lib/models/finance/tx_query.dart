@@ -25,36 +25,6 @@ class TxQuery {
   /// `"asc"` or `"desc"`.
   final String sortDir;
 
-  TxQuery copyWith({
-    int? page,
-    int? pageSize,
-    DateTime? from,
-    DateTime? to,
-    List<TxType>? types,
-    String? sortBy,
-    String? sortDir,
-    bool clearDates = false,
-  }) => TxQuery(
-    page: page ?? this.page,
-    pageSize: pageSize ?? this.pageSize,
-    from: clearDates ? null : (from ?? this.from),
-    to: clearDates ? null : (to ?? this.to),
-    types: types ?? this.types,
-    sortBy: sortBy ?? this.sortBy,
-    sortDir: sortDir ?? this.sortDir,
-  );
-
-  /// Query params for `GET /api/transactions`. Dates are sent as UTC ISO-8601.
-  Map<String, dynamic> toParams() => {
-    'page': page,
-    'page_size': pageSize,
-    if (from != null) 'from_date': from!.toUtc().toIso8601String(),
-    if (to != null) 'to_date': to!.toUtc().toIso8601String(),
-    if (types.isNotEmpty) 'types': types.map((t) => t.value).toList(),
-    'sort_by': sortBy,
-    'sort_dir': sortDir,
-  };
-
   @override
   bool operator ==(Object other) =>
       other is TxQuery &&

@@ -1,6 +1,6 @@
 import 'sms_text.dart';
 
-/// A credit-card bill from `GET /api/bills`.
+/// A credit-card bill.
 class Bill {
   const Bill({
     required this.id,
@@ -41,26 +41,4 @@ class Bill {
   final SmsText? message;
 
   bool get isPaid => paidAt != null;
-
-  factory Bill.fromJson(Map<String, dynamic> json) => Bill(
-    id: json['id'] as int,
-    messageId: json['message_id'] as int,
-    sender: json['sender'] as String,
-    receivedAt: DateTime.parse(json['received_at'] as String),
-    bankId: json['bank_id'] as int?,
-    bankName: json['bank_name'] as String?,
-    normalizedTotalDue: json['normalized_total_due'].toString(),
-    normalizedCurrency: json['normalized_currency'] as String,
-    originalAmount: json['original_amount']?.toString(),
-    originalCurrency: json['original_currency'] as String?,
-    statementPeriod: json['statement_period'] == null
-        ? null
-        : DateTime.parse(json['statement_period'] as String),
-    paidAt: json['paid_at'] == null
-        ? null
-        : DateTime.parse(json['paid_at'] as String),
-    linkedTransactionIds:
-        (json['linked_transaction_ids'] as List?)?.cast<int>() ?? const [],
-    createdAt: DateTime.parse(json['created_at'] as String),
-  );
 }

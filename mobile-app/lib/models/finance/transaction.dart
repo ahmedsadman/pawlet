@@ -14,7 +14,7 @@ enum TxType {
       values.firstWhere((t) => t.value == value, orElse: () => TxType.expense);
 }
 
-/// A single transaction row from `GET /api/transactions`.
+/// A single transaction row.
 class TransactionItem {
   const TransactionItem({
     required this.id,
@@ -70,23 +70,4 @@ class TransactionItem {
 
   /// Numeric magnitude for display math (sign is applied per [type]).
   double get amountValue => double.tryParse(normalizedAmount) ?? 0;
-
-  factory TransactionItem.fromJson(Map<String, dynamic> json) =>
-      TransactionItem(
-        id: json['id'] as int,
-        messageId: json['message_id'] as int?,
-        bankId: json['bank_id'] as int?,
-        bankName: json['bank_name'] as String?,
-        bankAccountType: json['bank_account_type'] as String?,
-        sender: json['sender'] as String,
-        normalizedAmount: json['normalized_amount'].toString(),
-        normalizedCurrency: json['normalized_currency'] as String,
-        originalAmount: json['original_amount']?.toString(),
-        originalCurrency: json['original_currency'] as String?,
-        type: TxType.fromValue(json['type'] as String),
-        date: DateTime.parse(json['date'] as String),
-        pairedWithId: json['paired_with_id'] as int?,
-        pairedWithMessageId: json['paired_with_message_id'] as int?,
-        billId: json['bill_id'] as int?,
-      );
 }
