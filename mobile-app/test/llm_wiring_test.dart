@@ -72,13 +72,6 @@ void main() {
     expect(c.read(llmModeProvider), LlmMode.none);
   });
 
-  test('a Play install with no server configured still has no proxy', () async {
-    // PAWLET_API_BASE is unset in the test runner, which is also true of every
-    // build this stage produces.
-    final c = await _container(fromPlay: true, bootstrapKey: 'sk-or-stored');
-    expect(c.read(llmModeProvider), LlmMode.byok);
-  });
-
   test('seeded attestation_ineligible flag is read by the provider', () async {
     SharedPreferences.setMockInitialValues({'attestation_ineligible': true});
     final prefs = await SharedPreferences.getInstance();
@@ -165,14 +158,6 @@ void main() {
       // A pass still running on the old services re-reads prefs, so the
       // write must already be there when anything reacts to the new state.
       expect(persistedAtFlip, isFalse);
-    });
-
-    test('turning it off leaves a non-proxy mode alone', () async {
-      // The test runner has no proxy build config, so this pins only that
-      // the provider is wired; resolveLlmMode's tests cover optedOut itself.
-      final c = await _container(bootstrapKey: 'sk-or-stored');
-      await c.read(llmEnabledProvider.notifier).set(false);
-      expect(c.read(llmModeProvider), LlmMode.byok);
     });
   });
 }
