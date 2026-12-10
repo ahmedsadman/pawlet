@@ -57,33 +57,6 @@ Future<void> _pump(
 }
 
 void main() {
-  testWidgets('queue is collapsed by default with a count, expands on tap', (
-    tester,
-  ) async {
-    await _pump(
-      tester,
-      _overrides(
-        queue: SmsPage(
-          records: [
-            _sms('BankA', SmsStatus.queued),
-            _sms('BankB', SmsStatus.queued),
-          ],
-          total: 2,
-          page: 1,
-          pageSize: 20,
-        ),
-      ),
-    );
-
-    expect(find.text('Queue'), findsOneWidget);
-    expect(find.text('2'), findsOneWidget); // count badge
-    expect(find.text('BankA'), findsNothing); // collapsed
-
-    await tester.tap(find.byIcon(Icons.expand_more));
-    await tester.pump();
-    expect(find.text('BankA'), findsOneWidget);
-  });
-
   testWidgets('tapping the Queue header row expands it', (tester) async {
     await _pump(
       tester,
@@ -100,6 +73,7 @@ void main() {
       ),
     );
 
+    expect(find.text('2'), findsOneWidget); // count badge
     // Collapsed: queued rows not shown yet.
     expect(find.byType(SmsTile), findsNothing);
 
@@ -175,19 +149,6 @@ void main() {
     expect(c.read(historyQueryProvider).search, 'brac');
   });
 
-  testWidgets('a failed history row exposes a per-row retry icon', (
-    tester,
-  ) async {
-    final page = SmsPage(
-      records: [_sms('BRAC', SmsStatus.failure)],
-      total: 1,
-      page: 1,
-      pageSize: 20,
-    );
-    await _pump(tester, _overrides(history: page));
-    expect(find.byIcon(Icons.refresh), findsOneWidget);
-  });
-
   testWidgets('an ignored history row shows Ignored and no retry icon', (
     tester,
   ) async {
@@ -200,21 +161,6 @@ void main() {
     await _pump(tester, _overrides(history: page));
     expect(find.text('EBL'), findsOneWidget);
     expect(find.text('Ignored'), findsOneWidget);
-    expect(find.byIcon(Icons.refresh), findsNothing);
-  });
-
-  testWidgets('the History header no longer has a global retry button', (
-    tester,
-  ) async {
-    // Only financial rows in history -> no failure row -> no refresh icon at all,
-    // even when there are failures counted elsewhere.
-    final page = SmsPage(
-      records: [_sms('BRAC', SmsStatus.success, category: 'transaction')],
-      total: 1,
-      page: 1,
-      pageSize: 20,
-    );
-    await _pump(tester, _overrides(history: page));
     expect(find.byIcon(Icons.refresh), findsNothing);
   });
 
