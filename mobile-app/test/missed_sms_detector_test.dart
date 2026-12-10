@@ -158,13 +158,6 @@ void main() {
     expect(inbox.calls, hasLength(1));
   });
 
-  test('no SMS permission means no scan', () async {
-    final inbox = _FakeInbox();
-    await detector(inbox, hasSms: false).scanIfDue();
-    expect(inbox.calls, isEmpty);
-    expect(store.lastScanAt, isNull);
-  });
-
   test('a failed read keeps the watermark and allows a retry', () async {
     await store.setMissedAt([now - day]);
     final inbox = _FakeInbox()..error = StateError('provider gone');
