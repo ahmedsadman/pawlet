@@ -125,7 +125,6 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
     if (_bankId == null) setState(() => _bankError = 'Please select a bank');
     if (!amountOk || _bankId == null) return;
     setState(() => _saving = true);
-    final currency = ref.read(currencyProvider).value?.data ?? 'BDT';
     try {
       await ref
           .read(financeRepositoryProvider)
@@ -134,7 +133,6 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
             amount: _amount.text.trim(),
             type: _type,
             date: _date,
-            currency: currency,
           );
     } catch (e) {
       // Re-enable the form and surface the failure; keep the sheet open so the
