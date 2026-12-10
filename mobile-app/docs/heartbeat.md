@@ -6,11 +6,11 @@ proxy sessions, including bring-your-own-key installs that never attest.
 
 | Piece                                                        | Role                                                             |
 | ------------------------------------------------------------ | ---------------------------------------------------------------- |
-| `lib/services/heartbeat.dart`                                | `Heartbeat` facade, `syncHeartbeat`, the daily task's body       |
+| `lib/services/heartbeat.dart`                                | `Heartbeat` facade                                               |
 | `lib/data/heartbeat_repository.dart`                         | The `heartbeat_days` log and the upload's `app_meta` bookkeeping |
 | `lib/services/heartbeat_reporter.dart`                       | Uploads the log                                                  |
 | `lib/services/upload_backoff.dart`, `lib/data/app_meta.dart` | Retry pacing and schedule stamps shared with model stats         |
-| `lib/services/background_worker.dart`                        | Registers and cancels the daily WorkManager task                 |
+| `lib/services/background_worker.dart`                        | `syncHeartbeat`, the daily WorkManager task and its body         |
 
 ## What is recorded
 
