@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../models/sms_record.dart';
+import 'app_meta.dart';
 import 'database.dart';
 
 /// Default page size for History.
@@ -352,7 +353,7 @@ class SmsRepository {
     Duration minGap = kPruneMinGap,
     Duration ignoredRetention = kIgnoredRetention,
   }) async {
-    final last = await _metaGetInt(kLastPruneAtKey);
+    final last = await readMetaInt(_db, kLastPruneAtKey);
     if (last != null && now - last < minGap.inMilliseconds) return;
 
     await _db.rawDelete(
@@ -364,14 +365,14 @@ class SmsRepository {
       where: 'expires_at < ?',
       whereArgs: [now],
     );
-    await _metaSetInt(kLastPruneAtKey, now);
+    await writeMetaInt(_db, kLastPruneAtKey, now);
   }
 
   /// The current data-change token (0 when never bumped). A single primary-key
   /// lookup on `app_meta` — cheap enough to poll from the UI every couple of
   /// seconds to detect writes made by background isolates (WorkManager / the
   /// background-SMS handler) that can't signal the UI isolate directly.
-  Future<int> dataRevision() async => await _metaGetInt(kDataRevKey) ?? 0;
+  Future<int> dataRevision() async => await readMetaInt(_db, kDataRevKey) ?? 0;
 
   /// Atomically increments the data-change token. Called by the pipeline after a
   /// pass commits changes, from whichever isolate ran it; the `ON CONFLICT`
@@ -382,24 +383,6 @@ class SmsRepository {
       'ON CONFLICT(key) DO UPDATE SET value = value + 1',
       [kDataRevKey],
     );
-  }
-
-  Future<int?> _metaGetInt(String key) async {
-    final rows = await _db.query(
-      AppDatabase.metaTable,
-      columns: ['value'],
-      where: 'key = ?',
-      whereArgs: [key],
-      limit: 1,
-    );
-    return rows.isEmpty ? null : rows.first['value'] as int?;
-  }
-
-  Future<void> _metaSetInt(String key, int value) async {
-    await _db.insert(AppDatabase.metaTable, {
-      'key': key,
-      'value': value,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   /// Writes a status transition. Returns whether a row was actually updated.
