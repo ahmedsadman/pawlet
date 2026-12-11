@@ -571,6 +571,29 @@ void main() {
       },
     );
 
+    test('insertManualTransaction stamps created_at with now, not the picked '
+        'date', () async {
+      final db = await openTestDb();
+      final repo = FinanceRepository(db);
+      final picked = DateTime(2026, 5, 1);
+      final before = DateTime.now().millisecondsSinceEpoch;
+      final id = await repo.insertManualTransaction(
+        amount: '5.00',
+        type: TxType.expense,
+        date: picked,
+      );
+      final after = DateTime.now().millisecondsSinceEpoch;
+      final row = (await db.query(
+        'transactions',
+        columns: ['date', 'created_at'],
+        where: 'id = ?',
+        whereArgs: [id],
+      )).single;
+      expect(row['date'], picked.millisecondsSinceEpoch);
+      expect(row['created_at'] as int, inInclusiveRange(before, after));
+      await db.close();
+    });
+
     test('transactions() returns category name, color and note', () async {
       final db = await openTestDb();
       final repo = FinanceRepository(db);
