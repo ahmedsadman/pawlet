@@ -14,6 +14,7 @@ import 'theme/catppuccin_theme.dart';
 import 'ui/app_update_flow.dart';
 import 'ui/battery_prompt_flow.dart';
 import 'ui/bulk_import_flow.dart';
+import 'ui/feature_popup.dart';
 import 'ui/finance_page.dart';
 import 'ui/messages_page.dart';
 import 'ui/pairing_prompt_listener.dart';
@@ -195,6 +196,7 @@ class _RootShellState extends ConsumerState<RootShell>
     if (mounted) await _refreshLlmNetwork();
     if (await _offerInboxImport()) prompted = true;
     _bootstrapped = true;
+    if (await _showFeaturePopup()) prompted = true;
     // Last, so it never competes with the disclosure or the import offer.
     if (await _checkForAppUpdate()) prompted = true;
     // Lowest priority: at most one sheet per launch.
@@ -248,6 +250,13 @@ class _RootShellState extends ConsumerState<RootShell>
     if (!accepted || !mounted) return true;
     await runBulkImport(context, ref);
     return true;
+  }
+
+  /// The one-time "what's new" dialog for upgrading users. Waits for unlock so
+  /// it isn't buried under the PIN screen. Resolves true when it was shown.
+  Future<bool> _showFeaturePopup() async {
+    if (!await _awaitUnlocked() || !mounted) return false;
+    return showFeaturePopupIfPending(context, ref.read(databaseProvider));
   }
 
   /// Offers a Play update once the app is unlocked. The lock screen is an
