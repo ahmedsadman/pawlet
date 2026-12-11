@@ -258,6 +258,25 @@ void main() {
     expect(repo.calls.single.categoryId, isNull);
   });
 
+  testWidgets('edit sheet opens without focusing a field or raising the '
+      'keyboard', (tester) async {
+    await _pumpEdit(tester, _tx(1, TxType.expense, '50.00'));
+    await tester.longPress(find.text('ACME-1'));
+    await tester.pumpAndSettle();
+    // Past the old 250 ms auto-focus delay.
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+
+    final amount = tester.widget<EditableText>(
+      find.descendant(
+        of: find.widgetWithText(TextField, '50.00'),
+        matching: find.byType(EditableText),
+      ),
+    );
+    expect(amount.focusNode.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
   testWidgets('chips hide for Transfer on an SMS row, stay for a bank-less '
       'manual transfer', (tester) async {
     await _pumpEdit(tester, _tx(1, TxType.expense, '50.00'));
