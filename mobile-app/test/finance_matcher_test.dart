@@ -891,4 +891,103 @@ void main() {
       },
     );
   });
+
+  group('bank-less manual rows', () {
+    final t = DateTime(2026, 7, 1, 12, 0);
+    final later = t.add(const Duration(minutes: 5));
+
+    test('a bank-less manual transfer is never paired', () async {
+      final db = await openTestDb();
+      final manual = await insertTx(
+        db,
+        messageId: null,
+        amount: '500',
+        type: 'transfer',
+        date: t,
+      );
+      final expense = await tx(db, amount: '500', type: 'expense', date: later);
+
+      expect(await findAndPairTransferCounterpart(db, manual), isNull);
+      expect((await txRow(db, expense))['type'], 'expense');
+      expect((await txRow(db, manual))['paired_with_id'], isNull);
+      await db.close();
+    });
+
+    test('a bank-less manual expense is never chosen as counterpart', () async {
+      final db = await openTestDb();
+      final card = await tx(db, amount: '500', type: 'transfer', date: t);
+      final manual = await insertTx(
+        db,
+        messageId: null,
+        amount: '500',
+        type: 'expense',
+        date: later,
+      );
+
+      expect(await findAndPairTransferCounterpart(db, card), isNull);
+      final row = await txRow(db, manual);
+      expect(row['type'], 'expense');
+      expect(row['paired_with_id'], isNull);
+      await db.close();
+    });
+
+    test('an old bank-attached manual expense still pairs', () async {
+      final db = await openTestDb();
+      final deposit = await insertBank(db, name: 'Deposit');
+      final card = await tx(db, amount: '500', type: 'transfer', date: t);
+      final manual = await insertTx(
+        db,
+        messageId: null,
+        bankId: deposit,
+        amount: '500',
+        type: 'expense',
+        date: later,
+      );
+
+      expect(await findAndPairTransferCounterpart(db, card), manual);
+      expect((await txRow(db, manual))['type'], 'transfer');
+      await db.close();
+    });
+
+    test('runPending skips bank-less manual transfers', () async {
+      final db = await openTestDb();
+      final manual = await insertTx(
+        db,
+        messageId: null,
+        amount: '500',
+        type: 'transfer',
+        date: t,
+      );
+      final expense = await tx(db, amount: '500', type: 'expense', date: later);
+
+      await FinanceMatcher(
+        db,
+        nowMs: () => later.millisecondsSinceEpoch,
+      ).runPending();
+
+      expect((await txRow(db, manual))['paired_with_id'], isNull);
+      expect((await txRow(db, expense))['type'], 'expense');
+      await db.close();
+    });
+
+    test("auto-pairing clears the funding expense's category", () async {
+      final db = await openTestDb();
+      final categoryId = (await db.query('categories', limit: 1)).first['id'];
+      final transfer = await tx(db, amount: '500', type: 'transfer', date: t);
+      final expense = await insertTx(
+        db,
+        messageId: nextMsg(),
+        amount: '500',
+        type: 'expense',
+        date: later,
+        categoryId: categoryId as int,
+      );
+
+      expect(await findAndPairTransferCounterpart(db, transfer), expense);
+      final row = await txRow(db, expense);
+      expect(row['category_id'], isNull);
+      expect(row['type'], 'transfer');
+      await db.close();
+    });
+  });
 }

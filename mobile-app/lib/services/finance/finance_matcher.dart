@@ -47,7 +47,8 @@ class FinanceMatcher {
     final cutoff = since ?? _nowMs() - billWindow.inMilliseconds;
 
     for (final id in await _ids(
-      "type = 'transfer' AND paired_with_id IS NULL AND date >= ?",
+      "type = 'transfer' AND paired_with_id IS NULL AND date >= ? "
+      'AND (message_id IS NOT NULL OR bank_id IS NOT NULL)',
       [cutoff],
     )) {
       await _db.transaction((txn) => findAndPairTransferCounterpart(txn, id));
@@ -116,6 +117,8 @@ Future<int?> findAndPairTransferCounterpart(
   if (tx == null || tx.type != 'transfer' || tx.pairedWithId != null) {
     return null;
   }
+  // Bank-less manual rows (no SMS, no bank) are never auto-paired.
+  if (tx.messageId == null && tx.bankId == null) return null;
   final amount = Decimal.parse(tx.amount);
   final start = tx.date - FinanceMatcher.transferWindow.inMilliseconds;
   final end = tx.date + FinanceMatcher.transferWindow.inMilliseconds;
@@ -124,6 +127,7 @@ Future<int?> findAndPairTransferCounterpart(
     AppDatabase.transactionsTable,
     where:
         "type = 'expense' AND paired_with_id IS NULL AND id != ? "
+        'AND (message_id IS NOT NULL OR bank_id IS NOT NULL) '
         'AND date >= ? AND date <= ?',
     whereArgs: [tx.id, start, end],
   );
@@ -147,6 +151,7 @@ Future<int?> findAndPairTransferCounterpart(
     AppDatabase.transactionsTable,
     {
       'type': 'transfer',
+      'category_id': null,
       'paired_with_id': tx.id,
       if (winnerBillId == null && tx.billId != null) 'bill_id': tx.billId,
     },
@@ -319,6 +324,7 @@ Future<bool> _bankIsCredit(DatabaseExecutor db, int bankId) async {
 class _Tx {
   _Tx({
     required this.id,
+    required this.messageId,
     required this.bankId,
     required this.pairedWithId,
     required this.billId,
@@ -330,6 +336,7 @@ class _Tx {
 
   factory _Tx.fromRow(Map<String, Object?> r) => _Tx(
     id: r['id'] as int,
+    messageId: r['message_id'] as int?,
     bankId: r['bank_id'] as int?,
     pairedWithId: r['paired_with_id'] as int?,
     billId: r['bill_id'] as int?,
@@ -340,6 +347,7 @@ class _Tx {
   );
 
   final int id;
+  final int? messageId;
   final int? bankId;
   final int? pairedWithId;
   final int? billId;
