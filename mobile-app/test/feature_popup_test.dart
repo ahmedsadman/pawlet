@@ -13,6 +13,7 @@ void main() {
   late Database db;
   late BuildContext context;
   late bool? shown;
+  late Future<bool> popup;
 
   setUp(() async {
     db = await openDatabase(
@@ -41,14 +42,25 @@ void main() {
         ),
       ),
     );
-    final future = showFeaturePopupIfPending(
-      context,
-      db,
-    ).then((v) => shown = v);
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-    await tester.pump();
-    if (!pending) await tester.runAsync(() => future);
+    popup = showFeaturePopupIfPending(context, db).then((v) => shown = v);
+    if (!pending) {
+      await tester.runAsync(() => popup);
+      await tester.pump();
+      return;
+    }
+    // The flag read runs on real async; wait until the dialog is up.
+    for (var i = 0; i < 100; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+      if (find.byType(FeaturePopupDialog).evaluate().isNotEmpty) break;
+    }
+    await tester.pumpAndSettle();
   }
+
+  /// Completes once the dialog has closed and the flag delete has finished.
+  Future<void> closed(WidgetTester tester) => tester.runAsync(() => popup);
 
   Future<int?> flag(WidgetTester tester) => tester.runAsync<int?>(
     () => readMetaInt(db, AppDatabase.featurePopupPendingKey),
@@ -66,7 +78,7 @@ void main() {
 
     await tester.tap(find.text('Got it'));
     await tester.pumpAndSettle();
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await closed(tester);
     expect(find.text('Got it'), findsNothing);
     expect(shown, isTrue);
     expect(await flag(tester), isNull);
@@ -76,10 +88,12 @@ void main() {
     tester,
   ) async {
     await pumpHost(tester, pending: true);
+    expect(find.text('Got it'), findsOneWidget);
     await tester.tapAt(const Offset(2, 2));
     await tester.pumpAndSettle();
-    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await closed(tester);
     expect(find.text('Got it'), findsNothing);
+    expect(shown, isTrue);
     expect(await flag(tester), isNull);
   });
 
