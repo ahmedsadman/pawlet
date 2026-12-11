@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
+import 'package:flutter/rendering.dart'
+    show RenderAbstractViewport, ScrollCacheExtent;
 
 import '../../../models/finance/category.dart';
 
@@ -28,15 +30,43 @@ class _CategoryChipRowState extends State<CategoryChipRow> {
   static const double _fade = 20;
 
   final _selectedKey = GlobalKey();
+  final _controller = ScrollController();
 
   @override
   void initState() {
     super.initState();
+    _scrollToSelectedAfterFrame();
+  }
+
+  @override
+  void didUpdateWidget(CategoryChipRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedId != widget.selectedId ||
+        !listEquals(oldWidget.categories, widget.categories)) {
+      _scrollToSelectedAfterFrame();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _scrollToSelectedAfterFrame() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = _selectedKey.currentContext;
-      if (ctx != null) {
-        Scrollable.ensureVisible(ctx, alignment: 0.5);
-      }
+      if (!mounted || !_controller.hasClients) return;
+      final obj = _selectedKey.currentContext?.findRenderObject();
+      if (obj == null) return;
+      // Move only this list, never an enclosing scroll view
+      // (Scrollable.ensureVisible would nudge every ancestor).
+      final target = RenderAbstractViewport.of(
+        obj,
+      ).getOffsetToReveal(obj, 0.5).offset;
+      final pos = _controller.position;
+      _controller.jumpTo(
+        target.clamp(pos.minScrollExtent, pos.maxScrollExtent),
+      );
     });
   }
 
@@ -60,8 +90,10 @@ class _CategoryChipRowState extends State<CategoryChipRow> {
           ).createShader(rect);
         },
         child: ListView(
+          controller: _controller,
           scrollDirection: Axis.horizontal,
-          // Build every chip so the selected one exists to scroll to.
+          // Build every chip so the selected one exists to scroll to. Large
+          // but finite: an infinite extent trips a semantics assertion.
           scrollCacheExtent: const ScrollCacheExtent.pixels(100000),
           padding: const EdgeInsets.symmetric(horizontal: _fade),
           children: [
@@ -69,6 +101,7 @@ class _CategoryChipRowState extends State<CategoryChipRow> {
               _chip(
                 key: c.id == widget.selectedId ? _selectedKey : null,
                 label: c.name,
+                dotKey: ValueKey('chip-dot-${c.id}'),
                 color: Color(c.argb),
                 selected: c.id == widget.selectedId,
                 onTap: () =>
@@ -88,6 +121,7 @@ class _CategoryChipRowState extends State<CategoryChipRow> {
 
   Widget _chip({
     Key? key,
+    Key? dotKey,
     required String label,
     required Color color,
     required bool selected,
@@ -109,13 +143,30 @@ class _CategoryChipRowState extends State<CategoryChipRow> {
                 width: 1.5,
               ),
             ),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: color,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (dotKey != null) ...[
+                  Container(
+                    key: dotKey,
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
