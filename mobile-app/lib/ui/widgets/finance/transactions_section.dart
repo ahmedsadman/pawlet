@@ -9,6 +9,8 @@ import '../../../state/providers.dart';
 import '../../../theme/catppuccin_theme.dart';
 import '../../../utils/currency_format.dart';
 import '../../../utils/date_range.dart';
+import '../categories/category_chip_row.dart';
+import '../categories/category_editor_sheet.dart';
 import '../hint_banner.dart';
 import '../keyboard_inset.dart';
 import '../pagination_bar.dart';
@@ -69,22 +71,34 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
     ref.read(settingsRepositoryProvider).setTxTypeHintSeen(true);
   }
 
-  /// Long-press handler: edit the transaction's amount and type in a bottom
-  /// sheet (the bank is read-only), persist, then refresh so totals/trends
+  /// Long-press handler: edit the transaction's amount, type and category in a
+  /// bottom sheet (the bank/note is read-only), persist, then refresh so totals/trends
   /// recompute. Also retires the one-time hint.
   Future<void> _editTransaction(TransactionItem tx) async {
     _markHintSeen();
-    final result = await showModalBottomSheet<({String amount, TxType type})>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) => _EditTransactionSheet(tx: tx),
-    );
+    final result =
+        await showModalBottomSheet<
+          ({String amount, TxType type, int? categoryId})
+        >(
+          context: context,
+          isScrollControlled: true,
+          showDragHandle: true,
+          builder: (context) => _EditTransactionSheet(tx: tx),
+        );
     if (result == null) return;
-    if (result.amount == tx.normalizedAmount && result.type == tx.type) return;
+    if (result.amount == tx.normalizedAmount &&
+        result.type == tx.type &&
+        result.categoryId == tx.categoryId) {
+      return;
+    }
     await ref
         .read(financeRepositoryProvider)
-        .updateTransaction(tx.id, amount: result.amount, type: result.type);
+        .updateTransaction(
+          tx.id,
+          amount: result.amount,
+          type: result.type,
+          categoryId: result.categoryId,
+        );
     if (!mounted) return;
     refreshAllFinance(ref);
   }
@@ -205,7 +219,7 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
         else ...[
           if (!_hintSeen) ...[
             HintBanner(
-              'Tip: long-press a transaction to edit its amount or type.',
+              'Tip: long-press a transaction to categorize or edit it.',
               onDismiss: _markHintSeen,
             ),
             const SizedBox(height: 8),
@@ -318,20 +332,23 @@ class _TotalBox extends StatelessWidget {
   }
 }
 
-/// Bottom sheet to edit a transaction's amount and type. The bank is read-only.
-class _EditTransactionSheet extends StatefulWidget {
+/// Bottom sheet to edit a transaction's category, amount and type. The bank
+/// (or note, for bank-less rows) is read-only.
+class _EditTransactionSheet extends ConsumerStatefulWidget {
   const _EditTransactionSheet({required this.tx});
 
   final TransactionItem tx;
 
   @override
-  State<_EditTransactionSheet> createState() => _EditTransactionSheetState();
+  ConsumerState<_EditTransactionSheet> createState() =>
+      _EditTransactionSheetState();
 }
 
-class _EditTransactionSheetState extends State<_EditTransactionSheet> {
+class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
   late final TextEditingController _amount;
   final _amountFocus = FocusNode();
   late TxType _type;
+  int? _categoryId;
   String? _error;
 
   @override
@@ -339,6 +356,7 @@ class _EditTransactionSheetState extends State<_EditTransactionSheet> {
     super.initState();
     _amount = TextEditingController(text: widget.tx.normalizedAmount);
     _type = widget.tx.type;
+    _categoryId = widget.tx.categoryId;
     // Defer the keyboard until the open animation settles; focusing mid-slide
     // (with isScrollControlled) re-lays out the sheet per frame and janks the
     // open. See transaction_entry_sheet.dart for the same treatment.
@@ -360,6 +378,17 @@ class _EditTransactionSheetState extends State<_EditTransactionSheet> {
     TxType.transfer => 'Transfer',
   };
 
+  bool get _categorizable => isCategorizable(
+    type: _type,
+    messageId: widget.tx.messageId,
+    bankId: widget.tx.bankId,
+  );
+
+  Future<void> _addCategory() async {
+    final created = await showCategoryEditorSheet(context);
+    if (created != null && mounted) setState(() => _categoryId = created.id);
+  }
+
   void _save() {
     final text = _amount.text.trim();
     final value = double.tryParse(text);
@@ -367,13 +396,28 @@ class _EditTransactionSheetState extends State<_EditTransactionSheet> {
       setState(() => _error = 'Enter a valid amount');
       return;
     }
-    Navigator.of(context).pop((amount: text, type: _type));
+    // Only persist a category that is categorizable for the chosen type and
+    // still exists (it may have been deleted elsewhere).
+    final categories = ref.read(categoriesProvider).value;
+    final categoryId =
+        _categorizable &&
+            categories != null &&
+            categories.any((c) => c.id == _categoryId)
+        ? _categoryId
+        : null;
+    Navigator.of(
+      context,
+    ).pop((amount: text, type: _type, categoryId: categoryId));
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final bank = widget.tx.bankName ?? widget.tx.sender;
+    final bankName = widget.tx.bankName;
+    final note = widget.tx.note;
+    final readOnlyLabel = bankName != null ? 'Bank' : 'Note';
+    final readOnlyValue = bankName ?? note;
+    final categories = ref.watch(categoriesProvider).value;
     // Keyboard inset applied by the leaf KeyboardInset so a show/hide rebuilds
     // only that widget (not this form), keeping the resize smooth.
     return SafeArea(
@@ -395,15 +439,30 @@ class _EditTransactionSheetState extends State<_EditTransactionSheet> {
               children: [
                 Text('Edit transaction', style: theme.textTheme.titleMedium),
                 const SizedBox(height: 16),
-                // Read-only bank.
-                InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'Bank',
-                    border: OutlineInputBorder(),
+                if (categories != null && _categorizable) ...[
+                  Text('Expense category', style: theme.textTheme.labelLarge),
+                  const SizedBox(height: 8),
+                  CategoryChipRow(
+                    categories: categories,
+                    selectedId: _categoryId,
+                    onChanged: (id) => setState(() => _categoryId = id),
+                    onAddNew: _addCategory,
                   ),
-                  child: Text(bank, style: theme.textTheme.bodyLarge),
-                ),
-                const SizedBox(height: 16),
+                  const SizedBox(height: 16),
+                ],
+                if (readOnlyValue != null) ...[
+                  InputDecorator(
+                    decoration: InputDecoration(
+                      labelText: readOnlyLabel,
+                      border: const OutlineInputBorder(),
+                    ),
+                    child: Text(
+                      readOnlyValue,
+                      style: theme.textTheme.bodyLarge,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 TextField(
                   controller: _amount,
                   focusNode: _amountFocus,

@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pawlet/data/categories_repository.dart';
 import 'package:pawlet/data/finance_repository.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:pawlet/models/finance/category.dart';
 import 'package:pawlet/data/settings_repository.dart';
 import 'package:pawlet/models/finance/sms_text.dart';
 import 'package:pawlet/models/finance/transaction.dart';
@@ -10,6 +13,7 @@ import 'package:pawlet/models/finance/transactions_page.dart';
 import 'package:pawlet/state/finance_providers.dart';
 import 'package:pawlet/state/providers.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
+import 'package:pawlet/ui/widgets/categories/category_chip_row.dart';
 import 'package:pawlet/ui/widgets/categories/category_pill.dart';
 import 'package:pawlet/ui/widgets/expand_reveal.dart';
 import 'package:pawlet/ui/widgets/finance/finance_badge.dart';
@@ -82,8 +86,91 @@ Future<void> _pumpManual(WidgetTester tester) => _pumpOne(
   ),
 );
 
+class _RecordingRepo implements FinanceRepository {
+  final calls = <({int id, String amount, TxType type, int? categoryId})>[];
+
+  @override
+  Future<void> updateTransaction(
+    int id, {
+    required String amount,
+    required TxType type,
+    int? categoryId,
+  }) async =>
+      calls.add((id: id, amount: amount, type: type, categoryId: categoryId));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError(invocation.memberName.toString());
+}
+
+class _FakeCategoriesRepo implements CategoriesRepository {
+  _FakeCategoriesRepo(this.store);
+  final List<Category> store;
+
+  @override
+  Future<int> suggestColor() async => 0xFFA6DA95;
+
+  @override
+  Future<Category> insert({required String name, required int argb}) async {
+    final c = Category(id: 99, name: name, argb: argb, sortOrder: 9);
+    store.add(c);
+    return c;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Finder _segment(String label) => find.descendant(
+  of: find.byType(SegmentedButton<TxType>),
+  matching: find.text(label),
+);
+
+final _food = const Category(
+  id: 5,
+  name: 'Food',
+  argb: 0xFFE64A19,
+  sortOrder: 0,
+);
+final _fun = const Category(id: 6, name: 'Fun', argb: 0xFF1976D2, sortOrder: 1);
+
+TransactionItem _manualTransfer() => TransactionItem(
+  id: 1,
+  messageId: null,
+  sender: '',
+  normalizedAmount: '30.00',
+  normalizedCurrency: 'BDT',
+  type: TxType.transfer,
+  date: DateTime(2026, 1, 1),
+  note: 'Cash to wallet',
+);
+
+/// Pumps the section with a single row, a recording repo and [categories].
+Future<_RecordingRepo> _pumpEdit(
+  WidgetTester tester,
+  TransactionItem item, {
+  List<Category>? categories,
+}) async {
+  final repo = _RecordingRepo();
+  final cats = categories ?? [_food, _fun];
+  await _pumpOne(
+    tester,
+    item,
+    overrides: [
+      financeRepositoryProvider.overrideWithValue(repo),
+      categoriesRepositoryProvider.overrideWithValue(_FakeCategoriesRepo(cats)),
+      categoriesProvider.overrideWith((ref) async => List.of(cats)),
+    ],
+  );
+  return repo;
+}
+
 /// Pumps the section with a single-row page holding [item].
-Future<void> _pumpOne(WidgetTester tester, TransactionItem item) async {
+Future<void> _pumpOne(
+  WidgetTester tester,
+  TransactionItem item, {
+  List<Override> overrides = const [],
+}) async {
   // Drop any previous tree so repeated calls in one test rebuild fresh state.
   await tester.pumpWidget(const SizedBox());
   SharedPreferences.setMockInitialValues(const {'tx_type_hint_seen': true});
@@ -92,6 +179,7 @@ Future<void> _pumpOne(WidgetTester tester, TransactionItem item) async {
     ProviderScope(
       overrides: [
         settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
+        ...overrides,
         currencyProvider.overrideWith(
           (ref) async => const CachedResult(data: 'BDT'),
         ),
@@ -119,6 +207,174 @@ Future<void> _pumpOne(WidgetTester tester, TransactionItem item) async {
 }
 
 void main() {
+  testWidgets('edit sheet shows category chips for an SMS expense and saves '
+      'the chosen category', (tester) async {
+    final repo = await _pumpEdit(tester, _tx(1, TxType.expense, '50.00'));
+    await tester.longPress(find.text('ACME-1'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Expense category'), findsOneWidget);
+    expect(find.byType(CategoryChipRow), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CategoryChipRow),
+        matching: find.text('Fun'),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    expect(repo.calls, hasLength(1));
+    expect(repo.calls.single.id, 1);
+    expect(repo.calls.single.type, TxType.expense);
+    expect(repo.calls.single.categoryId, 6);
+  });
+
+  testWidgets('chips hide when Income is selected and saving clears the '
+      'category', (tester) async {
+    final repo = await _pumpEdit(
+      tester,
+      TransactionItem(
+        id: 1,
+        messageId: 101,
+        sender: 'ACME',
+        normalizedAmount: '30.00',
+        normalizedCurrency: 'BDT',
+        type: TxType.expense,
+        date: DateTime(2026, 1, 1),
+        categoryId: 5,
+        categoryName: 'Food',
+        categoryArgb: 0xFFE64A19,
+      ),
+    );
+    await tester.longPress(find.text('ACME'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CategoryChipRow), findsOneWidget);
+
+    await tester.tap(_segment('Income'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CategoryChipRow), findsNothing);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.single.type, TxType.income);
+    expect(repo.calls.single.categoryId, isNull);
+  });
+
+  testWidgets('chips hide for Transfer on an SMS row, stay for a bank-less '
+      'manual transfer', (tester) async {
+    await _pumpEdit(tester, _tx(1, TxType.expense, '50.00'));
+    await tester.longPress(find.text('ACME-1'));
+    await tester.pumpAndSettle();
+    await tester.tap(_segment('Transfer'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CategoryChipRow), findsNothing);
+
+    await tester.tapAt(const Offset(5, 5)); // dismiss the sheet
+    await tester.pumpAndSettle();
+
+    await _pumpEdit(tester, _manualTransfer());
+    await tester.longPress(find.text('Cash to wallet'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CategoryChipRow), findsOneWidget);
+  });
+
+  testWidgets('bank-less row shows its note read-only instead of Bank', (
+    tester,
+  ) async {
+    await _pumpEdit(tester, _manualTransfer());
+    await tester.longPress(find.text('Cash to wallet'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(InputDecorator, 'Note'), findsOneWidget);
+    expect(find.text('Bank'), findsNothing);
+
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    await _pumpEdit(
+      tester,
+      TransactionItem(
+        id: 1,
+        messageId: null,
+        sender: '',
+        normalizedAmount: '30.00',
+        normalizedCurrency: 'BDT',
+        type: TxType.expense,
+        date: DateTime(2026, 1, 1),
+      ),
+    );
+    await tester.longPress(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Bank'), findsNothing);
+    expect(find.text('Note'), findsNothing);
+  });
+
+  testWidgets('bank row shows Bank read-only', (tester) async {
+    await _pumpEdit(
+      tester,
+      TransactionItem(
+        id: 1,
+        messageId: null,
+        bankId: 7,
+        sender: 'Manual Bank',
+        bankName: 'Manual Bank',
+        normalizedAmount: '30.00',
+        normalizedCurrency: 'BDT',
+        type: TxType.expense,
+        date: DateTime(2026, 1, 1),
+      ),
+    );
+    await tester.longPress(find.text('Manual Bank'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(InputDecorator, 'Bank'), findsOneWidget);
+  });
+
+  testWidgets('a category deleted elsewhere is not saved', (tester) async {
+    final repo = await _pumpEdit(
+      tester,
+      TransactionItem(
+        id: 1,
+        messageId: 101,
+        sender: 'ACME',
+        normalizedAmount: '30.00',
+        normalizedCurrency: 'BDT',
+        type: TxType.expense,
+        date: DateTime(2026, 1, 1),
+        categoryId: 42,
+      ),
+    );
+    await tester.longPress(find.text('ACME'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '31.00');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.single.categoryId, isNull);
+  });
+
+  testWidgets('hint banner uses the new copy', (tester) async {
+    await _pump(tester);
+    expect(
+      find.text('Tip: long-press a transaction to categorize or edit it.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('+ New creates a category and selects it', (tester) async {
+    final repo = await _pumpEdit(tester, _tx(1, TxType.expense, '50.00'));
+    await tester.longPress(find.text('ACME-1'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('+ New'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Travel');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.single.categoryId, 99);
+  });
+
   testWidgets('shows totals and a color-coded row', (tester) async {
     await _pump(tester);
 
