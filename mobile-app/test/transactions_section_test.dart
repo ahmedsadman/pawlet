@@ -10,7 +10,9 @@ import 'package:pawlet/models/finance/transactions_page.dart';
 import 'package:pawlet/state/finance_providers.dart';
 import 'package:pawlet/state/providers.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
+import 'package:pawlet/ui/widgets/categories/category_pill.dart';
 import 'package:pawlet/ui/widgets/expand_reveal.dart';
+import 'package:pawlet/ui/widgets/finance/finance_badge.dart';
 import 'package:pawlet/ui/widgets/finance/transactions_section.dart';
 import 'package:pawlet/ui/widgets/skeleton.dart';
 
@@ -70,6 +72,7 @@ Future<void> _pumpManual(WidgetTester tester) => _pumpOne(
   TransactionItem(
     id: 1,
     messageId: null,
+    bankId: 7,
     sender: 'Manual Bank',
     bankName: 'Manual Bank',
     normalizedAmount: '30.00',
@@ -81,6 +84,8 @@ Future<void> _pumpManual(WidgetTester tester) => _pumpOne(
 
 /// Pumps the section with a single-row page holding [item].
 Future<void> _pumpOne(WidgetTester tester, TransactionItem item) async {
+  // Drop any previous tree so repeated calls in one test rebuild fresh state.
+  await tester.pumpWidget(const SizedBox());
   SharedPreferences.setMockInitialValues(const {'tx_type_hint_seen': true});
   final prefs = await SharedPreferences.getInstance();
   await tester.pumpWidget(
@@ -198,16 +203,80 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Save'), findsOneWidget);
   });
 
-  testWidgets('manual row shows a Manual badge and does not expand', (
+  testWidgets(
+    'manual row shows a pencil icon (no Manual badge) and does not expand',
+    (tester) async {
+      await _pumpManual(tester);
+      expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+      expect(find.text('Manual'), findsNothing);
+
+      // Tapping must not reveal a backing SMS (there is none).
+      await tester.tap(find.text('Manual Bank'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('SMS body'), findsNothing);
+    },
+  );
+
+  testWidgets('transfer rows show a Transfer badge', (tester) async {
+    await _pumpOne(tester, _tx(1, TxType.transfer, '30.00'));
+    expect(find.widgetWithText(FinanceBadge, 'Transfer'), findsOneWidget);
+
+    await _pumpOne(
+      tester,
+      TransactionItem(
+        id: 2,
+        messageId: null,
+        bankId: 7,
+        sender: 'Manual Bank',
+        normalizedAmount: '30.00',
+        normalizedCurrency: 'BDT',
+        type: TxType.transfer,
+        date: DateTime(2026, 1, 1),
+      ),
+    );
+    expect(find.widgetWithText(FinanceBadge, 'Transfer'), findsOneWidget);
+  });
+
+  testWidgets('categorized row shows its category pill; uncategorized none', (
     tester,
   ) async {
-    await _pumpManual(tester);
-    expect(find.text('Manual'), findsOneWidget);
+    await _pumpOne(
+      tester,
+      TransactionItem(
+        id: 1,
+        messageId: 101,
+        sender: 'ACME',
+        normalizedAmount: '30.00',
+        normalizedCurrency: 'BDT',
+        type: TxType.expense,
+        date: DateTime(2026, 1, 1),
+        categoryId: 5,
+        categoryName: 'Food',
+        categoryArgb: 0xFFE64A19,
+      ),
+    );
+    expect(find.byType(CategoryPill), findsOneWidget);
+    expect(find.text('Food'), findsOneWidget);
 
-    // Tapping must not reveal a backing SMS (there is none).
-    await tester.tap(find.text('Manual Bank'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('SMS body'), findsNothing);
+    await _pumpOne(tester, _tx(1, TxType.expense, '30.00'));
+    expect(find.byType(CategoryPill), findsNothing);
+  });
+
+  testWidgets('bank-less manual row is titled by its note', (tester) async {
+    await _pumpOne(
+      tester,
+      TransactionItem(
+        id: 1,
+        messageId: null,
+        sender: '',
+        normalizedAmount: '30.00',
+        normalizedCurrency: 'BDT',
+        type: TxType.expense,
+        date: DateTime(2026, 1, 1),
+        note: 'Lunch with Sam',
+      ),
+    );
+    expect(find.text('Lunch with Sam'), findsOneWidget);
   });
 
   testWidgets('a row whose SMS is missing does not expand to an empty panel', (

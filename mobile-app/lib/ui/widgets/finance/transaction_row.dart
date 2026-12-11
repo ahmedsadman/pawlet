@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../models/finance/transaction.dart';
 import '../../../utils/time_format.dart';
+import '../categories/category_pill.dart';
 import '../expand_reveal.dart';
 import 'amount_text.dart';
 import 'backing_message.dart';
@@ -9,7 +10,7 @@ import 'finance_badge.dart';
 
 /// A transaction list row. Tapping toggles an expanded panel showing the
 /// backing SMS message (and its paired counterpart for transfers). Manual rows
-/// (no backing SMS) show a "Manual" badge and do not expand.
+/// (no backing SMS) show a pencil icon and do not expand.
 class TransactionRow extends StatelessWidget {
   const TransactionRow({
     required this.tx,
@@ -47,7 +48,7 @@ class TransactionRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        tx.sender,
+                        tx.title,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
@@ -58,9 +59,15 @@ class TransactionRow extends StatelessWidget {
                         runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          if (tx.messageId == null)
-                            const FinanceBadge('Manual'),
+                          if (tx.isManual)
+                            Icon(
+                              Icons.edit_outlined,
+                              size: 14,
+                              color: theme.colorScheme.outline,
+                            ),
                           if (tx.isCreditCard) const FinanceBadge('Credit'),
+                          if (tx.type == TxType.transfer)
+                            const FinanceBadge('Transfer'),
                           if (tx.pairedWithId != null)
                             Icon(
                               Icons.swap_horiz,
@@ -72,6 +79,14 @@ class TransactionRow extends StatelessWidget {
                               Icons.receipt_long_outlined,
                               size: 14,
                               color: theme.colorScheme.outline,
+                            ),
+                          if (tx.categoryName case final name?)
+                            CategoryPill(
+                              name: name,
+                              color: Color(
+                                tx.categoryArgb ??
+                                    theme.colorScheme.outline.toARGB32(),
+                              ),
                             ),
                           Text(
                             dateTimeLabel(tx.date),
