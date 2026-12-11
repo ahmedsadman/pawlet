@@ -71,6 +71,9 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
               ClipRRect(
                 borderRadius: BorderRadius.circular(10),
                 child: SizedBox(
+                  // The area's gradient takes the size it is given; without
+                  // an explicit width the Column hands it zero.
+                  width: double.infinity,
                   height: 180,
                   child: ColorPickerArea(_hsv, _onPicked, PaletteType.hsv),
                 ),
