@@ -1,10 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pawlet/data/categories_repository.dart';
 import 'package:pawlet/data/finance_repository.dart';
-import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:pawlet/models/finance/category.dart';
 import 'package:pawlet/data/settings_repository.dart';
 import 'package:pawlet/models/finance/sms_text.dart';
@@ -126,13 +128,8 @@ Finder _segment(String label) => find.descendant(
   matching: find.text(label),
 );
 
-final _food = const Category(
-  id: 5,
-  name: 'Food',
-  argb: 0xFFE64A19,
-  sortOrder: 0,
-);
-final _fun = const Category(id: 6, name: 'Fun', argb: 0xFF1976D2, sortOrder: 1);
+const _food = Category(id: 5, name: 'Food', argb: 0xFFE64A19, sortOrder: 0);
+const _fun = Category(id: 6, name: 'Fun', argb: 0xFF1976D2, sortOrder: 1);
 
 TransactionItem _manualTransfer() => TransactionItem(
   id: 1,
@@ -349,6 +346,67 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
     expect(repo.calls.single.categoryId, isNull);
+  });
+
+  testWidgets('SMS row without a bank name shows Bank with the sender', (
+    tester,
+  ) async {
+    await _pumpEdit(tester, _tx(1, TxType.expense, '50.00'));
+    await tester.longPress(find.text('ACME-1'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(InputDecorator, 'Bank'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(InputDecorator, 'Bank'),
+        matching: find.text('ACME-1'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  TransactionItem categorized() => TransactionItem(
+    id: 1,
+    messageId: 101,
+    sender: 'ACME',
+    normalizedAmount: '30.00',
+    normalizedCurrency: 'BDT',
+    type: TxType.expense,
+    date: DateTime(2026, 1, 1),
+    categoryId: 5,
+    categoryName: 'Food',
+    categoryArgb: 0xFFE64A19,
+  );
+
+  testWidgets('an amount-only edit preserves the category', (tester) async {
+    final repo = await _pumpEdit(tester, categorized());
+    await tester.longPress(find.text('ACME'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '31.00');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.single.amount, '31.00');
+    expect(repo.calls.single.categoryId, 5);
+  });
+
+  testWidgets('saving while categories are still loading preserves the '
+      'category', (tester) async {
+    final repo = _RecordingRepo();
+    final never = Completer<List<Category>>();
+    await _pumpOne(
+      tester,
+      categorized(),
+      overrides: [
+        financeRepositoryProvider.overrideWithValue(repo),
+        categoriesProvider.overrideWith((ref) => never.future),
+      ],
+    );
+    await tester.longPress(find.text('ACME'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CategoryChipRow), findsNothing);
+    await tester.enterText(find.byType(TextField), '31.00');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.single.categoryId, 5);
   });
 
   testWidgets('hint banner uses the new copy', (tester) async {
