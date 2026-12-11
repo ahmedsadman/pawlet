@@ -12,6 +12,7 @@ import '../models/finance/trends.dart';
 import '../models/finance/transactions_page.dart';
 import '../models/finance/tx_query.dart';
 import '../services/finance/bill_actions.dart';
+import '../services/home_visit.dart';
 import '../utils/date_range.dart';
 import 'providers.dart';
 
@@ -107,3 +108,32 @@ class BillHintSeen extends Notifier<bool> {
 final billHintSeenProvider = NotifierProvider<BillHintSeen, bool>(
   BillHintSeen.new,
 );
+
+/// Records a Home visit at the given time; see [recordHomeVisit]. A provider
+/// so page tests can stand in for the database-backed check.
+typedef HomeVisitCheck =
+    Future<({int count, DateTime? oldest})?> Function(DateTime now);
+
+final homeVisitCheckProvider = Provider<HomeVisitCheck>(
+  (ref) =>
+      (now) => recordHomeVisit(
+        settings: ref.read(settingsRepositoryProvider),
+        finance: ref.read(financeRepositoryProvider),
+        db: ref.read(databaseProvider),
+        now: now,
+      ),
+);
+
+/// A date-range preset the Home Transactions section should switch to. The
+/// section applies it and clears the request.
+class TxRangeRequest extends Notifier<DateRangePreset?> {
+  @override
+  DateRangePreset? build() => null;
+
+  void request(DateRangePreset preset) => state = preset;
+
+  void clear() => state = null;
+}
+
+final txRangeRequestProvider =
+    NotifierProvider<TxRangeRequest, DateRangePreset?>(TxRangeRequest.new);

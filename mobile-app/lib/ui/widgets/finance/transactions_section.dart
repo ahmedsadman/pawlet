@@ -138,6 +138,11 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(txRangeRequestProvider, (_, preset) {
+      if (preset == null) return;
+      _resetToFirstPage(() => _preset = preset);
+      ref.read(txRangeRequestProvider.notifier).clear();
+    });
     final currency = ref.watch(currencyProvider).value?.data ?? '';
     final async = ref.watch(transactionsProvider(_query));
 

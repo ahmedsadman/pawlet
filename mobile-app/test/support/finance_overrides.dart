@@ -43,7 +43,9 @@ List<Override> financeOverrides({
   String currency = 'BDT',
   bool hidden = false,
   List<PairingSuggestion> pairings = const [],
+  ({int count, DateTime? oldest})? homeVisit,
 }) => [
+  homeVisitCheckProvider.overrideWithValue((now) async => homeVisit),
   overrideBalanceHidden(hidden),
   banksProvider.overrideWith((ref) async => CachedResult(data: banks)),
   currencyProvider.overrideWith((ref) async => CachedResult(data: currency)),
