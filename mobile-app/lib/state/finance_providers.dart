@@ -4,6 +4,7 @@ import '../data/finance_repository.dart';
 import '../models/finance/bank.dart';
 import '../models/finance/bills_page.dart';
 import '../models/finance/bills_query.dart';
+import '../models/finance/category.dart';
 import '../models/finance/summary.dart';
 import '../models/finance/transaction.dart';
 import '../models/finance/trends.dart';
@@ -59,6 +60,11 @@ final billTransactionsProvider = FutureProvider.autoDispose
       return ref.watch(financeRepositoryProvider).billTransactions(billId);
     });
 
+final categoriesProvider = FutureProvider.autoDispose<List<Category>>((ref) {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(categoriesRepositoryProvider).list();
+});
+
 final billActionsProvider = Provider<BillActions>(
   (ref) => BillActions(ref.watch(databaseProvider)),
 );
@@ -74,6 +80,7 @@ void refreshAllFinance(WidgetRef ref) {
   ref.invalidate(transactionsProvider);
   ref.invalidate(billsProvider);
   ref.invalidate(billTransactionsProvider);
+  ref.invalidate(categoriesProvider);
 }
 
 /// Whether the one-time "long-press a bill" hint is retired. Shared rather
