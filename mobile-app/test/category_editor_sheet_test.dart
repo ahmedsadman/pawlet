@@ -5,22 +5,33 @@ import 'package:pawlet/data/categories_repository.dart';
 import 'package:pawlet/models/finance/category.dart';
 import 'package:pawlet/state/providers.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
+import 'package:pawlet/theme/category_palette.dart';
 import 'package:pawlet/ui/widgets/categories/category_editor_sheet.dart';
 import 'package:pawlet/ui/widgets/categories/color_picker_dialog.dart';
 
 class _FakeRepo implements CategoriesRepository {
-  _FakeRepo({this.duplicate = false});
+  _FakeRepo({
+    this.duplicate = false,
+    this.fail = false,
+    this.suggestFails = false,
+  });
 
   final bool duplicate;
+  final bool fail;
+  final bool suggestFails;
   final inserted = <(String, int)>[];
   final updated = <(int, String, int)>[];
 
   @override
-  Future<int> suggestColor() async => 0xFFA6DA95;
+  Future<int> suggestColor() async {
+    if (suggestFails) throw StateError('x');
+    return 0xFFA6DA95;
+  }
 
   @override
   Future<Category> insert({required String name, required int argb}) async {
     if (duplicate) throw const DuplicateCategoryNameException();
+    if (fail) throw StateError('db');
     inserted.add((name, argb));
     return Category(id: 7, name: name, argb: argb, sortOrder: 0);
   }
@@ -172,5 +183,66 @@ void main() {
     await tester.tap(find.text('Use color'));
     await tester.pumpAndSettle();
     expect(result, 0xFFEED49F);
+  });
+
+  testWidgets('unexpected save error shows snackbar and re-enables Save', (
+    tester,
+  ) async {
+    final repo = _FakeRepo(fail: true);
+    await tester.pumpWidget(_host(repo, (_) {}));
+    await _open(tester);
+    await tester.enterText(find.byType(TextField), 'Pets');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not save category'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Save'))
+          .onPressed,
+      isNotNull,
+    );
+  });
+
+  testWidgets('failed suggestColor falls back to first pool color', (
+    tester,
+  ) async {
+    final repo = _FakeRepo(suggestFails: true);
+    await tester.pumpWidget(_host(repo, (_) {}));
+    await _open(tester);
+    await tester.enterText(find.byType(TextField), 'Pets');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(repo.inserted, [('Pets', kCategoryAccentPool.first)]);
+  });
+
+  testWidgets('typed hex comes back exactly, not via an HSV round-trip', (
+    tester,
+  ) async {
+    for (final hex in ['123456', 'A6DA95', '7DC4E4', '3B8EEA', '9F1C77']) {
+      int? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.theme,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async => result = await showCategoryColorPicker(
+                  context,
+                  initialArgb: 0xFF000000,
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), hex);
+      await tester.pump();
+      await tester.tap(find.text('Use color'));
+      await tester.pumpAndSettle();
+      expect(result, 0xFF000000 | int.parse(hex, radix: 16), reason: hex);
+    }
   });
 }
