@@ -29,6 +29,7 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
   late final TextEditingController _hex = TextEditingController(
     text: formatHexRgb(widget.initialArgb),
   );
+  late int _argb = widget.initialArgb;
   bool _hexValid = true;
 
   @override
@@ -40,8 +41,9 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
   void _onPicked(HSVColor hsv) {
     setState(() {
       _hsv = hsv;
+      _argb = hsv.toColor().toARGB32();
       _hexValid = true;
-      _hex.text = formatHexRgb(hsv.toColor().toARGB32());
+      _hex.text = formatHexRgb(_argb);
     });
   }
 
@@ -49,7 +51,10 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
     final argb = parseHexArgb(text);
     setState(() {
       _hexValid = argb != null;
-      if (argb != null) _hsv = HSVColor.fromColor(Color(argb));
+      if (argb != null) {
+        _argb = argb;
+        _hsv = HSVColor.fromColor(Color(argb));
+      }
     });
   }
 
@@ -84,7 +89,7 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
                     width: 48,
                     height: 48,
                     decoration: BoxDecoration(
-                      color: _hsv.toColor(),
+                      color: Color(_argb),
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -117,9 +122,7 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
-          onPressed: _hexValid
-              ? () => Navigator.pop(context, _hsv.toColor().toARGB32())
-              : null,
+          onPressed: _hexValid ? () => Navigator.pop(context, _argb) : null,
           child: const Text('Use color'),
         ),
       ],

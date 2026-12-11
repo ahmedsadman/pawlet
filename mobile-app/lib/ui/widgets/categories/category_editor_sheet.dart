@@ -47,9 +47,13 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
     super.initState();
     _argb = widget.existing?.argb;
     if (_argb == null) {
-      ref.read(categoriesRepositoryProvider).suggestColor().then((c) {
-        if (mounted) setState(() => _argb = c);
-      });
+      ref
+          .read(categoriesRepositoryProvider)
+          .suggestColor()
+          .catchError((_) => kCategoryAccentPool.first)
+          .then((c) {
+            if (mounted) setState(() => _argb = c);
+          });
     }
   }
 
@@ -99,10 +103,14 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
       Navigator.pop(context, saved);
     } on DuplicateCategoryNameException {
       if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _error = 'A category with this name already exists';
-      });
+      setState(() => _error = 'A category with this name already exists');
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Could not save category')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
