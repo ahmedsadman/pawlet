@@ -255,4 +255,142 @@ void main() {
     await src.close();
     await dst.close();
   });
+
+  group('categories', () {
+    Future<Map<String, Object?>> exported(
+      Database db,
+      SettingsRepository s,
+    ) async {
+      return jsonDecode(await BackupService(db: db, settings: s).exportJson())
+          as Map<String, Object?>;
+    }
+
+    test('export includes categories', () async {
+      final db = await openTestDb();
+      final root = await exported(db, await settings());
+      final cats = (root['database'] as Map)[AppDatabase.categoriesTable];
+      expect(cats, isA<List>());
+      expect(cats, hasLength(6));
+      await db.close();
+    });
+
+    test('restore replaces categories when the backup has them', () async {
+      final src = await openTestDb();
+      await src.delete(AppDatabase.categoriesTable);
+      await src.insert(AppDatabase.categoriesTable, {
+        'id': 50,
+        'name': 'Pets',
+        'color': 1,
+        'sort_order': 0,
+        'created_at': 1,
+      });
+      final prefs = await settings();
+      final json = await BackupService(db: src, settings: prefs).exportJson();
+
+      final dst = await openTestDb();
+      await BackupService(db: dst, settings: prefs).importJson(json);
+
+      final got = await dst.query(AppDatabase.categoriesTable);
+      expect(got, await src.query(AppDatabase.categoriesTable));
+      expect(got.single['name'], 'Pets');
+      await src.close();
+      await dst.close();
+    });
+
+    test(
+      'restore keeps current categories when the backup predates them',
+      () async {
+        final src = await openTestDb();
+        final prefs = await settings();
+        final root = await exported(src, prefs);
+        (root['database'] as Map).remove(AppDatabase.categoriesTable);
+
+        final dst = await openTestDb();
+        final before = await dst.query(AppDatabase.categoriesTable);
+        await BackupService(
+          db: dst,
+          settings: prefs,
+        ).importJson(jsonEncode(root));
+
+        expect(await dst.query(AppDatabase.categoriesTable), before);
+        await src.close();
+        await dst.close();
+      },
+    );
+
+    test('restore nulls dangling category references', () async {
+      final src = await openTestDb();
+      final msgId = await insertSms(src, sender: 'X', ts: 1);
+      final okCat =
+          (await src.query(AppDatabase.categoriesTable)).first['id'] as int;
+      await insertTx(
+        src,
+        messageId: msgId,
+        amount: '1.00',
+        type: 'expense',
+        date: DateTime(2026, 1, 1),
+        categoryId: 999,
+      );
+      final msgId2 = await insertSms(src, sender: 'Y', ts: 2);
+      await insertTx(
+        src,
+        messageId: msgId2,
+        amount: '2.00',
+        type: 'expense',
+        date: DateTime(2026, 1, 2),
+        categoryId: okCat,
+      );
+      final prefs = await settings();
+      final json = await BackupService(db: src, settings: prefs).exportJson();
+
+      final dst = await openTestDb();
+      await BackupService(db: dst, settings: prefs).importJson(json);
+
+      final rows = await dst.query(
+        AppDatabase.transactionsTable,
+        orderBy: 'id',
+      );
+      expect(rows[0]['category_id'], isNull);
+      expect(rows[1]['category_id'], okCat);
+      await src.close();
+      await dst.close();
+    });
+
+    test(
+      'old backup without category_id/note columns restores with nulls',
+      () async {
+        final src = await openTestDb();
+        final msgId = await insertSms(src, sender: 'X', ts: 1);
+        await insertTx(
+          src,
+          messageId: msgId,
+          amount: '1.00',
+          type: 'expense',
+          date: DateTime(2026, 1, 1),
+          categoryId: 1,
+          note: 'hello',
+        );
+        final prefs = await settings();
+        final root = await exported(src, prefs);
+        final db = root['database'] as Map;
+        db.remove(AppDatabase.categoriesTable);
+        for (final row in db[AppDatabase.transactionsTable] as List) {
+          (row as Map).remove('category_id');
+          row.remove('note');
+        }
+
+        final dst = await openTestDb();
+        await BackupService(
+          db: dst,
+          settings: prefs,
+        ).importJson(jsonEncode(root));
+
+        final row = (await dst.query(AppDatabase.transactionsTable)).single;
+        expect(row['category_id'], isNull);
+        expect(row['note'], isNull);
+        await src.close();
+        await dst.close();
+      },
+    );
+  });
 }
