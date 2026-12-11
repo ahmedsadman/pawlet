@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pawlet/data/app_meta.dart';
 import 'package:pawlet/data/database.dart';
+import 'package:pawlet/theme/category_palette.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/db_test_helpers.dart';
@@ -80,7 +82,7 @@ void main() {
     // version pair it has no branch for, so a bump that forgets its branch
     // ships a database the app queries with the wrong schema and no failing
     // test. Update this only together with the branch and its parity test.
-    expect(AppDatabase.version, 11);
+    expect(AppDatabase.version, 12);
   });
 
   test('schema creates all tables', () async {
@@ -955,18 +957,18 @@ void main() {
     );
   });
 
-  group('heartbeat LLM group migration (v10 -> v11)', () {
-    // v10 is v9 plus bills.status_overridden. Built by hand rather than through
-    // onUpgrade, which now runs the v11 step as well.
-    Future<Database> openV10() async {
-      final db = await openV9();
-      await db.execute(
-        'ALTER TABLE bills '
-        'ADD COLUMN status_overridden INTEGER NOT NULL DEFAULT 0',
-      );
-      return db;
-    }
+  // v10 is v9 plus bills.status_overridden. Built by hand rather than through
+  // onUpgrade, which now runs the later steps as well.
+  Future<Database> openV10() async {
+    final db = await openV9();
+    await db.execute(
+      'ALTER TABLE bills '
+      'ADD COLUMN status_overridden INTEGER NOT NULL DEFAULT 0',
+    );
+    return db;
+  }
 
+  group('heartbeat LLM group migration (v10 -> v11)', () {
     test('preserves heartbeat_days rows and adds llm_group', () async {
       final db = await openV10();
       await db.insert('heartbeat_days', {
@@ -1046,5 +1048,132 @@ void main() {
         await db.close();
       },
     );
+  });
+
+  group('expense categories migration (v11 -> v12)', () {
+    // v11 is v10 plus heartbeat_days.llm_group. Built by hand rather than
+    // through onUpgrade, which now runs the v12 step as well.
+    Future<Database> openV11() async {
+      final db = await openV10();
+      await db.execute('ALTER TABLE heartbeat_days ADD COLUMN llm_group TEXT');
+      return db;
+    }
+
+    test('fresh schema seeds the six default categories in order', () async {
+      final db = await openTestDb();
+      final rows = await db.query('categories', orderBy: 'sort_order');
+      expect(rows.map((r) => r['name']), kDefaultCategories.map((c) => c.$1));
+      expect(rows.map((r) => r['color']), kDefaultCategories.map((c) => c.$2));
+      await db.close();
+    });
+
+    test('fresh schema does not set the feature popup flag', () async {
+      final db = await openTestDb();
+      expect(await readMetaInt(db, 'feature_popup_pending'), isNull);
+      await db.close();
+    });
+
+    test('preserves transactions, adds null category_id and note, seeds '
+        'defaults, sets popup flag', () async {
+      final db = await openV11();
+      await db.insert('transactions', {
+        'message_id': null,
+        'normalized_amount': '5.00',
+        'normalized_currency': 'BDT',
+        'type': 'expense',
+        'date': 7,
+        'created_at': 7,
+      });
+
+      await AppDatabase.onUpgrade(db, 11, 12);
+
+      final tx = (await db.query('transactions')).single;
+      expect(tx['normalized_amount'], '5.00');
+      expect(tx['category_id'], isNull);
+      expect(tx['note'], isNull);
+      expect(await db.query('categories'), hasLength(6));
+      expect(await readMetaInt(db, 'feature_popup_pending'), 1);
+      await db.close();
+    });
+
+    test('lands on the same shape as a fresh v12 create', () async {
+      final migrated = await openV11();
+      await AppDatabase.onUpgrade(migrated, 11, 12);
+      final fresh = await openTestDb();
+
+      for (final table in const [
+        'sms_records',
+        'banks',
+        'transactions',
+        'bills',
+        'app_meta',
+        'model_stats',
+        'heartbeat_days',
+        'pairing_rejections',
+        'categories',
+      ]) {
+        expect(
+          await _columnSpecs(migrated, table),
+          await _columnSpecs(fresh, table),
+          reason: 'columns of $table drifted from a fresh create',
+        );
+        expect(
+          await _indexDdl(migrated, table),
+          await _indexDdl(fresh, table),
+          reason: 'indexes of $table drifted from a fresh create',
+        );
+      }
+      await migrated.close();
+      await fresh.close();
+    });
+
+    test('category names are unique ignoring case', () async {
+      final db = await openTestDb();
+      await expectLater(
+        db.insert('categories', {
+          'name': 'grocery',
+          'color': 1,
+          'sort_order': 9,
+          'created_at': 1,
+        }),
+        throwsA(isA<Exception>()),
+      );
+      await db.close();
+    });
+
+    test('a version-skipping upgrade from v5 to v12 seeds categories and sets '
+        'the flag', () async {
+      final db = await openV5();
+      await AppDatabase.onUpgrade(db, 5, 12);
+
+      expect(await db.query('categories'), hasLength(6));
+      expect(await readMetaInt(db, 'feature_popup_pending'), 1);
+      expect(await _columnNames(db, 'transactions'), contains('category_id'));
+      await db.close();
+    });
+
+    test('a pre-release (<5) rebuild sets the popup flag', () async {
+      final db = await databaseFactory.openDatabase(
+        inMemoryDatabasePath,
+        options: OpenDatabaseOptions(singleInstance: false),
+      );
+      await db.execute('''
+        CREATE TABLE transactions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          message_id INTEGER NOT NULL,
+          normalized_amount TEXT NOT NULL,
+          normalized_currency TEXT NOT NULL,
+          type TEXT NOT NULL,
+          date INTEGER NOT NULL,
+          created_at INTEGER NOT NULL
+        )
+      ''');
+
+      await AppDatabase.onUpgrade(db, 4, 12);
+
+      expect(await readMetaInt(db, 'feature_popup_pending'), 1);
+      expect(await db.query('categories'), hasLength(6));
+      await db.close();
+    });
   });
 }

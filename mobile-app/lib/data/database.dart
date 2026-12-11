@@ -1,4 +1,6 @@
 import 'package:path/path.dart' as p;
+import 'package:pawlet/data/app_meta.dart';
+import 'package:pawlet/theme/category_palette.dart';
 import 'package:sqflite/sqflite.dart';
 
 /// Opens (and migrates) the shared sqflite database.
@@ -32,9 +34,16 @@ class AppDatabase {
   /// window (see `PairingSuggester`) and is pruned by `SmsRepository.pruneIfDue`.
   static const String pairingRejectionsTable = 'pairing_rejections';
 
+  /// User-defined expense categories; `transactions.category_id` points here.
+  static const String categoriesTable = 'categories';
+
+  /// [metaTable] key set to 1 when an upgrade should show the one-time
+  /// "what's new" feature popup (cleared by the UI once shown).
+  static const String featurePopupPendingKey = 'feature_popup_pending';
+
   /// Schema version. Every bump needs a matching [onUpgrade] branch and a
   /// parity test — see the guard in `test/database_test.dart`.
-  static const int version = 11;
+  static const int version = 12;
 
   static Future<Database> open() async {
     final path = p.join(await getDatabasesPath(), fileName);
@@ -124,7 +133,9 @@ class AppDatabase {
         original_currency TEXT,
         type TEXT NOT NULL,
         date INTEGER NOT NULL,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        category_id INTEGER,
+        note TEXT
       )
     ''');
     await db.execute('''
@@ -158,6 +169,35 @@ class AppDatabase {
       CREATE INDEX idx_bill_bank_period
       ON $billsTable (bank_id, statement_period)
     ''');
+    await _createCategoriesTable(db);
+  }
+
+  /// The expense categories, seeded with [kDefaultCategories]. Shared by
+  /// [createSchema] and the v12 upgrade so the two cannot drift. Names are
+  /// unique ignoring case.
+  static Future<void> _createCategoriesTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE $categoriesTable (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        color INTEGER NOT NULL,
+        sort_order INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE UNIQUE INDEX idx_categories_name
+      ON $categoriesTable (name COLLATE NOCASE)
+    ''');
+    for (var i = 0; i < kDefaultCategories.length; i++) {
+      final (name, argb) = kDefaultCategories[i];
+      await db.insert(categoriesTable, {
+        'name': name,
+        'color': argb,
+        'sort_order': i,
+        'created_at': 0,
+      });
+    }
   }
 
   /// Composite indexes on the almost-always status-filtered `sms_records`.
@@ -265,11 +305,13 @@ class AppDatabase {
         modelStatsTable,
         heartbeatTable,
         pairingRejectionsTable,
+        categoriesTable,
       ]) {
         // Dropping a table also drops its indexes.
         await db.execute('DROP TABLE IF EXISTS $table');
       }
       await createSchema(db, newVersion);
+      await writeMetaInt(db, featurePopupPendingKey, 1);
       // Load-bearing, not a stylistic early exit: falling through would ALTER
       // a needs_llm column that createSchema just created.
       return;
@@ -312,6 +354,16 @@ class AppDatabase {
       // Devices upgrading from < 8 create the table fresh in the v8 step
       // (already with the llm_group column), so the ALTER must not run twice.
       await db.execute('ALTER TABLE $heartbeatTable ADD COLUMN llm_group TEXT');
+    }
+
+    if (oldVersion < 12) {
+      // Additive; existing transactions start uncategorized and note-less.
+      await db.execute(
+        'ALTER TABLE $transactionsTable ADD COLUMN category_id INTEGER',
+      );
+      await db.execute('ALTER TABLE $transactionsTable ADD COLUMN note TEXT');
+      await _createCategoriesTable(db);
+      await writeMetaInt(db, featurePopupPendingKey, 1);
     }
   }
 }
