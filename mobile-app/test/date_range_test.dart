@@ -46,4 +46,49 @@ void main() {
     expect(a, b);
     expect(a.hashCode, b.hashCode);
   });
+
+  group('coveringPreset', () {
+    final n = DateTime(2026, 12, 2);
+
+    test('keeps current when it covers', () {
+      expect(
+        coveringPreset(
+          DateRangePreset.thisMonth,
+          DateTime(2026, 12, 1),
+          now: n,
+        ),
+        DateRangePreset.thisMonth,
+      );
+      expect(
+        coveringPreset(DateRangePreset.allTime, DateTime(2020), now: n),
+        DateRangePreset.allTime,
+      );
+    });
+
+    test('picks last7Days at a month start', () {
+      expect(
+        coveringPreset(
+          DateRangePreset.thisMonth,
+          DateTime(2026, 11, 30),
+          now: n,
+        ),
+        DateRangePreset.last7Days,
+      );
+    });
+
+    test('escalates to last3Months then allTime', () {
+      expect(
+        coveringPreset(
+          DateRangePreset.thisMonth,
+          DateTime(2026, 10, 15),
+          now: n,
+        ),
+        DateRangePreset.last3Months,
+      );
+      expect(
+        coveringPreset(DateRangePreset.thisMonth, DateTime(2025, 1, 1), now: n),
+        DateRangePreset.allTime,
+      );
+    });
+  });
 }
