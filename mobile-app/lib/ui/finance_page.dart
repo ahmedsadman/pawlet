@@ -182,6 +182,7 @@ class _FinancePageState extends ConsumerState<FinancePage> {
     ref.listen(selectedTabProvider, (_, tab) {
       if (tab == kHomeTabIndex) _onHomeVisit();
     });
+    ref.listen(homeVisitRequestProvider, (_, _) => _onHomeVisit());
     ref.listen(authControllerProvider, (prev, next) {
       if (next.status == AuthStatus.unlocked &&
           prev?.status != AuthStatus.unlocked) {

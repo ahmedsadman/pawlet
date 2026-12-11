@@ -132,6 +132,21 @@ final homeVisitCheckProvider = Provider<HomeVisitCheck>(
       ),
 );
 
+/// Asks Home to run its visit check again (when it is on screen). The
+/// what's-new popup requests one after clearing its flag: the check records
+/// nothing while the flag is set, so without it a user who stays on Home
+/// would get no first visit stored until the next launch.
+class HomeVisitRequest extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void request() => state++;
+}
+
+final homeVisitRequestProvider = NotifierProvider<HomeVisitRequest, int>(
+  HomeVisitRequest.new,
+);
+
 /// Asks the Home Transactions section to reveal rows as old as the given
 /// date: it widens its date range if needed and drops a type filter that hides
 /// expenses, then clears the request.
