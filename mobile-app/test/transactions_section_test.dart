@@ -433,6 +433,43 @@ void main() {
     expect(repo.calls.single.categoryId, 99);
   });
 
+  testWidgets('saving while categories reload keeps a just-created category', (
+    tester,
+  ) async {
+    final repo = _RecordingRepo();
+    final cats = [_food, _fun];
+    final reload = Completer<List<Category>>();
+    var loads = 0;
+    await _pumpOne(
+      tester,
+      _tx(1, TxType.expense, '50.00'),
+      overrides: [
+        financeRepositoryProvider.overrideWithValue(repo),
+        categoriesRepositoryProvider.overrideWithValue(
+          _FakeCategoriesRepo(cats),
+        ),
+        // The first load answers; the reload after "+ New" is still running.
+        categoriesProvider.overrideWith(
+          (ref) => loads++ == 0 ? Future.value(List.of(cats)) : reload.future,
+        ),
+      ],
+    );
+    await tester.longPress(find.text('ACME-1'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('+ New'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Travel');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save').last);
+    await tester.pumpAndSettle();
+    expect(loads, 2);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    // A dropped category would equal the row's own (none): no write at all.
+    expect(repo.calls.map((c) => c.categoryId), [99]);
+  });
+
   testWidgets('shows totals and a color-coded row', (tester) async {
     await _pump(tester);
 
