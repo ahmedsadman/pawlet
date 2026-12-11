@@ -53,7 +53,7 @@ Future<int> insertBank(
 
 Future<int> insertTx(
   Database db, {
-  required int messageId,
+  required int? messageId,
   int? bankId,
   int? pairedWithId,
   int? billId,
@@ -63,6 +63,9 @@ Future<int> insertTx(
   String? originalCurrency,
   required String type,
   required DateTime date,
+  int? categoryId,
+  String? note,
+  int? createdAt,
 }) {
   return db.insert(AppDatabase.transactionsTable, {
     'message_id': messageId,
@@ -75,7 +78,9 @@ Future<int> insertTx(
     'original_currency': originalCurrency,
     'type': type,
     'date': date.millisecondsSinceEpoch,
-    'created_at': date.millisecondsSinceEpoch,
+    'created_at': createdAt ?? date.millisecondsSinceEpoch,
+    'category_id': categoryId,
+    'note': note,
   });
 }
 
