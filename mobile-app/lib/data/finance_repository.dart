@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:decimal/decimal.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -250,7 +251,7 @@ class FinanceRepository {
   }) async {
     final trimmed = note?.trim();
     final cleanNote = (trimmed == null || trimmed.isEmpty) ? null : trimmed;
-    if (cleanNote != null && cleanNote.length > kNoteMaxLength) {
+    if (cleanNote != null && cleanNote.characters.length > kNoteMaxLength) {
       throw ArgumentError.value(
         note,
         'note',
