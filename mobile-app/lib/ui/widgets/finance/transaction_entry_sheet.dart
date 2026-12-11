@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../models/finance/bank.dart';
+import '../../../models/finance/category.dart';
 import '../../../models/finance/transaction.dart';
 import '../../../state/finance_providers.dart';
 import '../../../state/providers.dart';
+import '../../../utils/currency_format.dart';
 import '../../../utils/time_format.dart';
+import '../categories/category_editor_sheet.dart';
+import '../categories/category_grid.dart';
 import '../keyboard_inset.dart';
 
 /// Opens the "add manual transaction" bottom sheet. Resolves to `true` when a
@@ -20,9 +23,10 @@ Future<bool?> showAddTransactionSheet(BuildContext context) {
   );
 }
 
-/// Manual transaction form rendered inside a bottom sheet. The user picks a
-/// bank, enters an amount, chooses Income/Expense/Transfer, and picks a date
-/// (default now). Manual entries have no backing SMS.
+/// Manual transaction form rendered inside a bottom sheet, in two steps.
+/// Step 1 collects type, amount, note and date; income saves from there.
+/// Expenses continue to step 2 to pick a category and optionally mark the row
+/// as a transfer. Manual entries have no backing SMS and no bank.
 class _AddTransactionSheet extends ConsumerStatefulWidget {
   const _AddTransactionSheet();
 
@@ -32,11 +36,12 @@ class _AddTransactionSheet extends ConsumerStatefulWidget {
 }
 
 class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
-  final _formKey = GlobalKey<FormState>();
   final _amount = TextEditingController();
+  final _note = TextEditingController();
   final _amountFocus = FocusNode();
-  int? _bankId;
-  String? _bankError;
+  int _step = 0;
+  int? _categoryId;
+  late bool _transfer;
   TxType _type = TxType.expense;
   late DateTime _date;
   bool _saving = false;
@@ -45,6 +50,8 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
   void initState() {
     super.initState();
     _date = DateTime.now();
+    _transfer = ref.read(settingsRepositoryProvider).manualTransferDefault;
+    _amount.addListener(() => setState(() {}));
     // Defer raising the keyboard until the open animation has settled. Focusing
     // during the slide-in (with isScrollControlled) forces the sheet to
     // re-layout for the growing keyboard inset every frame, which janks the
@@ -57,6 +64,7 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
   @override
   void dispose() {
     _amount.dispose();
+    _note.dispose();
     _amountFocus.dispose();
     super.dispose();
   }
@@ -82,57 +90,48 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
     }
   }
 
-  /// Opens a bank picker as its own bottom sheet. Dismissing the keyboard first
-  /// (and using a bottom-anchored sheet rather than a field-anchored dropdown
-  /// overlay) avoids the "zombie" menu that floated where the field used to be
-  /// before the keyboard-hide collapsed this sheet.
-  Future<void> _pickBank(List<Bank> banks) async {
-    FocusScope.of(context).unfocus();
-    final picked = await showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      builder: (_) => SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final b in banks)
-                ListTile(
-                  title: Text(b.name),
-                  trailing: b.id == _bankId
-                      ? Icon(
-                          Icons.check,
-                          color: Theme.of(context).colorScheme.primary,
-                        )
-                      : null,
-                  onTap: () => Navigator.of(context).pop(b.id),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (picked != null) {
-      setState(() {
-        _bankId = picked;
-        _bankError = null;
-      });
-    }
+  bool get _amountValid {
+    final v = double.tryParse(_amount.text.trim());
+    return v != null && v > 0;
   }
 
-  Future<void> _save() async {
-    final amountOk = _formKey.currentState!.validate();
-    if (_bankId == null) setState(() => _bankError = 'Please select a bank');
-    if (!amountOk || _bankId == null) return;
+  void _goToStep(int step) {
+    FocusScope.of(context).unfocus();
+    setState(() => _step = step);
+  }
+
+  Future<void> _addCategory() async {
+    final created = await showCategoryEditorSheet(context);
+    if (created != null && mounted) setState(() => _categoryId = created.id);
+  }
+
+  /// The selected id, or null when the loaded category list no longer has it
+  /// (deleted while the sheet was open). While the list is loading or errored
+  /// the selection is kept.
+  int? _effectiveCategoryId(List<Category>? loaded) {
+    final id = _categoryId;
+    if (id == null || loaded == null) return id;
+    return loaded.any((c) => c.id == id) ? id : null;
+  }
+
+  Future<void> _save(int? categoryId) async {
+    final isExpense = _type == TxType.expense;
     setState(() => _saving = true);
     try {
       await ref
           .read(financeRepositoryProvider)
           .insertManualTransaction(
             amount: _amount.text.trim(),
-            type: _type,
+            type: isExpense && _transfer ? TxType.transfer : _type,
             date: _date,
+            categoryId: isExpense ? categoryId : null,
+            note: _note.text.trim().isEmpty ? null : _note.text.trim(),
           );
+      if (isExpense) {
+        await ref
+            .read(settingsRepositoryProvider)
+            .setManualTransferDefault(_transfer);
+      }
     } catch (e) {
       // Re-enable the form and surface the failure; keep the sheet open so the
       // user can retry without losing their input.
@@ -151,7 +150,6 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final banksAsync = ref.watch(banksProvider);
 
     // NOTE: this build must NOT read MediaQuery.viewInsets — the keyboard inset
     // is applied by the leaf [KeyboardInset] so only that tiny widget rebuilds
@@ -162,163 +160,168 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
       bottom: false,
       child: KeyboardInset(
         child: Padding(
-          padding: const EdgeInsets.only(
-            left: 16,
-            right: 16,
-            top: 8,
-            bottom: 16,
-          ),
-          child: banksAsync.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: CircularProgressIndicator()),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.topCenter,
+              children: [...previous, ?current],
             ),
-            error: (e, _) => Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text('Failed to load banks: $e'),
+            transitionBuilder: (child, animation) => SlideTransition(
+              position: Tween(
+                begin: Offset(child.key == const ValueKey(1) ? 1 : -1, 0),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
             ),
-            data: (result) {
-              final banks = result.data;
-              if (banks.isEmpty) return _emptyBanks(theme);
-              return _form(theme, banks);
-            },
+            child: _step == 0 ? _stepOne(theme) : _stepTwo(theme),
           ),
         ),
       ),
     );
   }
 
-  Widget _form(ThemeData theme, List<Bank> banks) {
-    return Form(
-      key: _formKey,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Add transaction', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 16),
-            // Tap-to-open bank picker (a bottom sheet, not a field-anchored
-            // dropdown) so dismissing the keyboard can't leave a floating menu.
-            InkWell(
-              onTap: () => _pickBank(banks),
-              borderRadius: BorderRadius.circular(4),
-              child: InputDecorator(
-                isEmpty: _bankId == null,
-                decoration: InputDecoration(
-                  labelText: 'Select Bank',
-                  border: const OutlineInputBorder(),
-                  errorText: _bankError,
-                  suffixIcon: const Icon(Icons.arrow_drop_down),
-                ),
-                child: _bankId == null
-                    ? null
-                    : Text(
-                        banks.firstWhere((b) => b.id == _bankId).name,
-                        style: theme.textTheme.bodyLarge,
-                      ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _amount,
-              focusNode: _amountFocus,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              inputFormatters: [
-                // Digits with at most one decimal point (rejects e.g. "5.0.0").
-                TextInputFormatter.withFunction((oldValue, newValue) {
-                  final t = newValue.text;
-                  if (t.isEmpty || RegExp(r'^\d*\.?\d*$').hasMatch(t)) {
-                    return newValue;
-                  }
-                  return oldValue;
-                }),
-              ],
-              decoration: const InputDecoration(
-                labelText: 'Amount',
-                border: OutlineInputBorder(),
-                hintText: 'e.g. 500.00',
-              ),
-              validator: (v) {
-                final t = (v ?? '').trim();
-                final value = double.tryParse(t);
-                if (value == null || value <= 0) return 'Enter a valid amount';
-                return null;
-              },
-            ),
-            const SizedBox(height: 16),
-            SegmentedButton<TxType>(
-              segments: const [
-                ButtonSegment(value: TxType.income, label: Text('Income')),
-                ButtonSegment(value: TxType.expense, label: Text('Expense')),
-                ButtonSegment(value: TxType.transfer, label: Text('Transfer')),
-              ],
-              selected: {_type},
-              onSelectionChanged: (s) => setState(() => _type = s.first),
-            ),
-            const SizedBox(height: 16),
-            InputDecorator(
-              decoration: const InputDecoration(
-                labelText: 'Date',
-                border: OutlineInputBorder(),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(dateLabel(_date), style: theme.textTheme.bodyLarge),
-                  TextButton.icon(
-                    onPressed: _pickDate,
-                    icon: const Icon(Icons.calendar_today, size: 16),
-                    label: const Text('Change'),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _saving ? null : _save,
-                icon: const Icon(Icons.add),
-                label: const Text('Add transaction'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _emptyBanks(ThemeData theme) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 24),
+  Widget _stepOne(ThemeData theme) {
+    final isExpense = _type == TxType.expense;
+    return SingleChildScrollView(
+      key: const ValueKey(0),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            Icons.account_balance_outlined,
-            size: 48,
-            color: theme.colorScheme.primary,
+          Text('Add transaction', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 16),
+          SegmentedButton<TxType>(
+            segments: const [
+              ButtonSegment(value: TxType.income, label: Text('Income')),
+              ButtonSegment(value: TxType.expense, label: Text('Expense')),
+            ],
+            selected: {_type},
+            onSelectionChanged: (s) => setState(() => _type = s.first),
           ),
           const SizedBox(height: 16),
-          Text(
-            'Add a bank first',
-            style: theme.textTheme.titleMedium,
-            textAlign: TextAlign.center,
+          TextField(
+            controller: _amount,
+            focusNode: _amountFocus,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              // Digits with at most one decimal point (rejects e.g. "5.0.0").
+              TextInputFormatter.withFunction((oldValue, newValue) {
+                final t = newValue.text;
+                if (t.isEmpty || RegExp(r'^\d*\.?\d*$').hasMatch(t)) {
+                  return newValue;
+                }
+                return oldValue;
+              }),
+            ],
+            decoration: const InputDecoration(
+              labelText: 'Amount',
+              border: OutlineInputBorder(),
+              hintText: 'e.g. 500.00',
+            ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Manual transactions are attached to a bank. Add one from '
-            'Banks & Cards, then come back.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.outline,
+          const SizedBox(height: 16),
+          TextField(
+            controller: _note,
+            maxLength: kNoteMaxLength,
+            decoration: const InputDecoration(
+              labelText: 'Note (optional)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          Row(
+            children: [
+              const Icon(Icons.calendar_today, size: 16),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(dateLabel(_date), style: theme.textTheme.bodyLarge),
+              ),
+              TextButton(
+                onPressed: _pickDate,
+                child: const Text('Change date'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: !_amountValid || _saving
+                  ? null
+                  : (isExpense ? () => _goToStep(1) : () => _save(null)),
+              child: Text(isExpense ? 'Select Category →' : 'Add Transaction'),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _stepTwo(ThemeData theme) {
+    final categoriesAsync = ref.watch(categoriesProvider);
+    final loaded = categoriesAsync.asData?.value;
+    final selected = _effectiveCategoryId(loaded);
+    final amount = double.tryParse(_amount.text.trim()) ?? 0;
+    final gridHeight = MediaQuery.sizeOf(context).height * 0.4;
+    return Column(
+      key: const ValueKey(1),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            IconButton(
+              tooltip: 'Back',
+              icon: const Icon(Icons.arrow_back),
+              onPressed: _saving ? null : () => _goToStep(0),
+            ),
+            Expanded(
+              child: Text(
+                'Expense · ${formatMoney(amount, kBaseCurrency)} · '
+                '${dateLabel(_date)}',
+                style: theme.textTheme.titleMedium,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: gridHeight,
+          child: loaded != null
+              ? CategoryGrid(
+                  categories: loaded,
+                  selectedId: selected,
+                  onSelected: (id) => setState(() => _categoryId = id),
+                  onAddNew: _addCategory,
+                )
+              : Center(
+                  child: categoriesAsync.hasError
+                      ? const Text('Could not load categories')
+                      : const CircularProgressIndicator(),
+                ),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Mark as transfer'),
+          subtitle: const Text(
+            "Won't count toward income or expense. Use it when the money was "
+            'already counted, like spending cash you withdrew from an ATM.',
+          ),
+          value: _transfer,
+          onChanged: (v) => setState(() => _transfer = v),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: selected == null || _saving
+                ? null
+                : () => _save(selected),
+            child: const Text('Add Transaction'),
+          ),
+        ),
+      ],
     );
   }
 }
