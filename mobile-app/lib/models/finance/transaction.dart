@@ -93,9 +93,6 @@ class TransactionItem {
   /// True for a manual row with no bank attached (all new manual entries).
   bool get isBankless => messageId == null && bankId == null;
 
-  bool get canCarryCategory =>
-      isCategorizable(type: type, messageId: messageId, bankId: bankId);
-
   /// Display title: the note/category for bank-less rows, else the sender.
   String get title =>
       isBankless ? (note ?? categoryName ?? 'Manual entry') : sender;

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../models/finance/category.dart';
 import '../../../models/finance/transaction.dart';
 import '../../../state/finance_providers.dart';
 import '../../../state/providers.dart';
@@ -10,6 +9,7 @@ import '../../../utils/currency_format.dart';
 import '../../../utils/time_format.dart';
 import '../categories/category_editor_sheet.dart';
 import '../categories/category_grid.dart';
+import '../categories/category_selection.dart';
 import '../keyboard_inset.dart';
 
 /// Opens the "add manual transaction" bottom sheet. Resolves to `true` when a
@@ -103,15 +103,6 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
   Future<void> _addCategory() async {
     final created = await showCategoryEditorSheet(context);
     if (created != null && mounted) setState(() => _categoryId = created.id);
-  }
-
-  /// The selected id, or null when the loaded category list no longer has it
-  /// (deleted while the sheet was open). While the list is loading or errored
-  /// the selection is kept.
-  int? _effectiveCategoryId(List<Category>? loaded) {
-    final id = _categoryId;
-    if (id == null || loaded == null) return id;
-    return loaded.any((c) => c.id == id) ? id : null;
   }
 
   Future<void> _save(int? categoryId) async {
@@ -264,7 +255,7 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
   Widget _stepTwo(ThemeData theme) {
     final categoriesAsync = ref.watch(categoriesProvider);
     final loaded = categoriesAsync.value;
-    final selected = _effectiveCategoryId(loaded);
+    final selected = liveCategoryId(categoriesAsync, _categoryId);
     final amount = double.tryParse(_amount.text.trim()) ?? 0;
     final screenHeight = MediaQuery.sizeOf(context).height;
     return SingleChildScrollView(

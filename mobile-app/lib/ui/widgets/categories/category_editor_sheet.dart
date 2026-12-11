@@ -74,7 +74,8 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
   Future<void> _save() async {
     final argb = _argb;
     if (argb == null || _saving) return;
-    if (_name.text.trim().isEmpty) {
+    final name = _name.text.trim();
+    if (name.isEmpty) {
       setState(() => _error = 'Enter a name');
       return;
     }
@@ -82,7 +83,6 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
       _saving = true;
       _error = null;
     });
-    final name = _name.text.trim();
     final repo = ref.read(categoriesRepositoryProvider);
     try {
       final existing = widget.existing;

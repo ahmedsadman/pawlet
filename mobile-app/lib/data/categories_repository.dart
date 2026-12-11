@@ -35,7 +35,7 @@ class CategoriesRepository {
 
   Future<Category> insert({required String name, required int argb}) async {
     final clean = _validate(name);
-    try {
+    return _mapDuplicateName(() async {
       final id = await _db.transaction((txn) async {
         final max = Sqflite.firstIntValue(
           await txn.rawQuery('SELECT MAX(sort_order) FROM $_table'),
@@ -49,23 +49,26 @@ class CategoriesRepository {
       });
       final rows = await _db.query(_table, where: 'id = ?', whereArgs: [id]);
       return _fromRow(rows.single);
-    } on DatabaseException catch (e) {
-      if (e.isUniqueConstraintError()) {
-        throw const DuplicateCategoryNameException();
-      }
-      rethrow;
-    }
+    });
   }
 
   Future<void> update(int id, {required String name, required int argb}) async {
     final clean = _validate(name);
-    try {
-      await _db.update(
+    return _mapDuplicateName(
+      () => _db.update(
         _table,
         {'name': clean, 'color': argb},
         where: 'id = ?',
         whereArgs: [id],
-      );
+      ),
+    );
+  }
+
+  /// Runs [body], surfacing a unique-name violation as
+  /// [DuplicateCategoryNameException]; other errors propagate unchanged.
+  static Future<T> _mapDuplicateName<T>(Future<T> Function() body) async {
+    try {
+      return await body();
     } on DatabaseException catch (e) {
       if (e.isUniqueConstraintError()) {
         throw const DuplicateCategoryNameException();
