@@ -9,6 +9,7 @@ import 'services/connectivity_service.dart';
 import 'services/llm/llm_network_refresh.dart';
 import 'services/permissions.dart';
 import 'state/auth_providers.dart';
+import 'state/finance_providers.dart';
 import 'state/providers.dart';
 import 'theme/catppuccin_theme.dart';
 import 'ui/app_update_flow.dart';
@@ -253,10 +254,17 @@ class _RootShellState extends ConsumerState<RootShell>
   }
 
   /// The one-time "what's new" dialog for upgrading users. Waits for unlock so
-  /// it isn't buried under the PIN screen. Resolves true when it was shown.
+  /// it isn't buried under the PIN screen. Once it closes, asks Home to rerun
+  /// its visit check, which skipped while the popup was pending. Resolves true
+  /// when it was shown.
   Future<bool> _showFeaturePopup() async {
     if (!await _awaitUnlocked() || !mounted) return false;
-    return showFeaturePopupIfPending(context, ref.read(databaseProvider));
+    final shown = await showFeaturePopupIfPending(
+      context,
+      ref.read(databaseProvider),
+    );
+    if (shown && mounted) ref.read(homeVisitRequestProvider.notifier).request();
+    return shown;
   }
 
   /// Offers a Play update once the app is unlocked. The lock screen is an

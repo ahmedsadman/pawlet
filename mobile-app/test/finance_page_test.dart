@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/models/finance/bank.dart';
 import 'package:pawlet/state/auth_providers.dart';
+import 'package:pawlet/state/finance_providers.dart';
 import 'package:pawlet/state/providers.dart';
 import 'package:pawlet/utils/date_range.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
@@ -379,6 +380,18 @@ void main() {
       settle.complete();
       await tester.pump();
       await tester.pump();
+      expect(checks, 2);
+    });
+
+    testWidgets('a visit request (the popup closed) runs the check', (
+      tester,
+    ) async {
+      await pumpVisit(tester);
+      expect(checks, 1);
+
+      container(tester).read(homeVisitRequestProvider.notifier).request();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
       expect(checks, 2);
     });
 
