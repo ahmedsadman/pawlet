@@ -200,6 +200,40 @@ void main() {
     );
   });
 
+  Future<int> categorizedOut() async {
+    final cat = (await db.query('categories', limit: 1)).first['id'] as int;
+    final out = await insertTx(
+      db,
+      messageId: ++msg,
+      bankId: mtb,
+      amount: '1500',
+      type: 'expense',
+      date: ago(const Duration(hours: 5)),
+      categoryId: cat,
+    );
+    await tx(city, 'income', '1500', ago(const Duration(hours: 3)));
+    return out;
+  }
+
+  test("accept clears the debit leg's category", () async {
+    final out = await categorizedOut();
+
+    await actions.accept(await only());
+
+    expect((await row(out))['type'], 'transfer');
+    expect((await row(out))['category_id'], isNull);
+  });
+
+  test('undo does not restore a cleared category', () async {
+    final out = await categorizedOut();
+    final d = await actions.accept(await only());
+
+    await actions.undo(d!);
+
+    expect((await row(out))['type'], 'expense');
+    expect((await row(out))['category_id'], isNull);
+  });
+
   test('undoing an accepted transfer restores both rows', () async {
     final (out, inc) = await transferPair();
     final d = await actions.accept(await only());

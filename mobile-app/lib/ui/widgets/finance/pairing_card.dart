@@ -6,6 +6,7 @@ import '../../../models/finance/sms_text.dart';
 import '../../../theme/catppuccin_theme.dart';
 import '../../../utils/currency_format.dart';
 import '../../../utils/time_format.dart';
+import '../categories/category_pill.dart';
 import '../expand_reveal.dart';
 import 'amount_text.dart';
 import 'backing_message.dart';
@@ -72,6 +73,15 @@ class _PairingCardState extends State<PairingCard> {
             _LegRow(leg: s.from, tint: AppTheme.expense),
             _Connector(label: _connectorLabel(s)),
             _LegRow(leg: s.to, tint: isTransfer ? AppTheme.income : f.mauve),
+            if (s.from.categoryName != null || s.to.categoryName != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Pairing removes the category.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.outline,
+                ),
+              ),
+            ],
             if (s.otherMatches > 0) ...[
               const SizedBox(height: 8),
               Text(
@@ -201,6 +211,13 @@ class _LegRow extends StatelessWidget {
                     color: theme.colorScheme.outline,
                   ),
                 ),
+                if (leg.categoryName != null) ...[
+                  const SizedBox(height: 4),
+                  CategoryPill(
+                    name: leg.categoryName!,
+                    color: Color(leg.categoryArgb ?? 0xFF9399B2),
+                  ),
+                ],
               ],
             ),
           ),

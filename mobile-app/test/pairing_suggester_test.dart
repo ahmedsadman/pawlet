@@ -55,6 +55,31 @@ void main() {
   Future<List<PairingSuggestion>> suggest() =>
       PairingSuggester(db).suggest(nowMs: now.millisecondsSinceEpoch);
 
+  test('legs carry their category', () async {
+    final grocery = (await db.query(
+      'categories',
+      where: 'name = ?',
+      whereArgs: ['Grocery'],
+    )).first;
+    final out = await insertTx(
+      db,
+      messageId: ++msg,
+      bankId: mtb,
+      amount: '1500',
+      type: 'expense',
+      date: ago(const Duration(hours: 5)),
+      categoryId: grocery['id'] as int,
+    );
+    await tx(city, 'income', '1500', ago(const Duration(hours: 3)));
+
+    final s = (await suggest()).single;
+
+    expect(s.from.id, out);
+    expect(s.from.categoryName, 'Grocery');
+    expect(s.from.categoryArgb, grocery['color']);
+    expect(s.to.categoryName, isNull);
+  });
+
   group('transfer candidates', () {
     test('pairs an expense and an income on two deposit accounts', () async {
       final out = await tx(
