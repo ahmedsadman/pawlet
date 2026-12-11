@@ -355,7 +355,6 @@ class _EditTransactionSheet extends ConsumerStatefulWidget {
 
 class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
   late final TextEditingController _amount;
-  final _amountFocus = FocusNode();
   late TxType _type;
   int? _categoryId;
   String? _error;
@@ -366,18 +365,13 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
     _amount = TextEditingController(text: widget.tx.normalizedAmount);
     _type = widget.tx.type;
     _categoryId = widget.tx.categoryId;
-    // Defer the keyboard until the open animation settles; focusing mid-slide
-    // (with isScrollControlled) re-lays out the sheet per frame and janks the
-    // open. See transaction_entry_sheet.dart for the same treatment.
-    Future.delayed(const Duration(milliseconds: 250), () {
-      if (mounted) _amountFocus.requestFocus();
-    });
+    // No auto-focus: the sheet is mostly used to pick a category, so the
+    // keyboard only opens when the user taps the amount field.
   }
 
   @override
   void dispose() {
     _amount.dispose();
-    _amountFocus.dispose();
     super.dispose();
   }
 
@@ -473,7 +467,6 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
                 ],
                 TextField(
                   controller: _amount,
-                  focusNode: _amountFocus,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
