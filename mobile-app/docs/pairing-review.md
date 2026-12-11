@@ -49,7 +49,7 @@ The 96-hour window covers transfers and card payments whose two sides are report
 
 Accepting a suggestion pairs the two legs:
 
-- **Transfer:** both rows become `transfer` (changing the expense and income types) and point at each other via `paired_with_id`. Transfers are excluded from totals on the Finance page.
+- **Transfer:** both rows become `transfer` (changing the expense and income types) and point at each other via `paired_with_id`. Transfers are excluded from totals on the Home page. Accepting also clears the category of any leg that had one (categories are expense-only); Undo does not restore it.
 - **Card payment:** same as the automatic pairing in [Matching](matching.md). The bank leg takes the card leg's bill if it is already linked; otherwise the card payment is linked to its matching bill straight away (which gives both legs the bill). The bank leg is retyped to `transfer` and both rows point at each other.
 
 If either leg changed since the suggestion was built (e.g. a background pass auto-paired it), the accept writes nothing and returns null.
@@ -62,11 +62,11 @@ Rejecting a suggestion writes a row to `pairing_rejections` with `expires_at` se
 
 ## UI
 
-**Finance page entry card:** a peach card appears at the top of the Finance page while reviews are pending (`lib/ui/widgets/finance/review_entry_card.dart`). Tapping it opens the review deck.
+**Home page entry card:** a peach card appears at the top of the Home page while reviews are pending (`lib/ui/widgets/finance/review_entry_card.dart`). Tapping it opens the review deck.
 
 **Floating prompt:** a "N pairings to review" pill appears on cold start and when a new suggestion appears mid-session, whichever tab is open (`lib/ui/pairing_prompt_listener.dart`). It hides itself after a few seconds; tapping it opens the review deck. It is drawn inside the app shell rather than as a system-wide snackbar, so the lock screen and any page opened on top always cover it; while another page or sheet is open it waits, and shows once the user is back. It also hides when the app goes to the background. It is never shown while the app is locked, never while the review page is open, and not merely because the app resumed. "New" means a pair this app session has not shown before, not a higher count; a new pair arriving while the pill is up updates its count.
 
-**Review deck:** one-at-a-time cards (`lib/ui/pairing_review_page.dart`, `lib/ui/widgets/finance/pairing_card.dart`). Each card shows both legs, the time gap, and the amount difference. The user taps Yes/No buttons or swipes right (Yes) or left (No).
+**Review deck:** one-at-a-time cards (`lib/ui/pairing_review_page.dart`, `lib/ui/widgets/finance/pairing_card.dart`). Each card shows both legs (with their category pill, if any, and a line warning that pairing removes the category), the time gap, and the amount difference. The user taps Yes/No buttons or swipes right (Yes) or left (No).
 
 ## Backup
 

@@ -92,6 +92,8 @@ periodic daemon threads. A pass that processed nothing skips them. There is no m
 only time values involved are the **matching windows** (how far apart two records may sit
 and still count as the same money movement), not polling intervals.
 
+Rows with neither an SMS nor a bank (manual entries) are skipped by transfer pairing, both as the transfer and as the candidate expense, so a manual cash entry is never paired with a real card transaction. The flip to `transfer` also clears the expense's category.
+
 Three passes run — bill linking runs in both directions — each match committed in **its own
 DB transaction**, so a two- or three-row link is all-or-nothing. Any **ambiguous tie is
 skipped** and left unpaired.

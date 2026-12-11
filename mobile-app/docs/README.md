@@ -16,6 +16,9 @@ the code disagree, trust the code.
   automatic matcher left unpaired (internal transfers, card payments outside the 15-minute
   window or tied inside it), including the review UI, storage of rejections, and backup
   behavior.
+- [Expense categories](expense-categories.md) — expense categories, the Stats tab, manual
+  entries (including the transfer switch), the categorize reminder, and the one-time
+  what's-new popup.
 - [Backup & Restore](backup-restore.md) — exporting all local data to a JSON file and
   restoring it (replace-all, IDs preserved), including the expected file format, plus
   the one-off import that back-fills records from the messages already on the phone.
