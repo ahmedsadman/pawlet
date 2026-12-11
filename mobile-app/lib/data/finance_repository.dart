@@ -43,7 +43,7 @@ class FinanceRepository {
       '''
       SELECT t.id, t.message_id, t.bank_id,
              b.name AS bank_name, b.account_type AS bank_account_type,
-             COALESCE(s.sender, b.name) AS sender,
+             COALESCE(s.sender, b.name, '') AS sender,
              s.sender AS message_sender, s.content AS message_content,
              t.normalized_amount, t.normalized_currency,
              t.original_amount, t.original_currency,
@@ -51,12 +51,15 @@ class FinanceRepository {
              p.message_id AS paired_with_message_id,
              ps.sender AS paired_message_sender,
              ps.content AS paired_message_content,
-             t.bill_id
+             t.bill_id,
+             t.category_id, c.name AS category_name,
+             c.color AS category_color, t.note
       FROM ${AppDatabase.transactionsTable} t
       LEFT JOIN ${AppDatabase.smsTable} s ON s.id = t.message_id
       LEFT JOIN ${AppDatabase.banksTable} b ON b.id = t.bank_id
       LEFT JOIN ${AppDatabase.transactionsTable} p ON p.id = t.paired_with_id
       LEFT JOIN ${AppDatabase.smsTable} ps ON ps.id = p.message_id
+      LEFT JOIN ${AppDatabase.categoriesTable} c ON c.id = t.category_id
   ''';
 
   // A bill's place in time: its statement period, else when it arrived. Drives
@@ -152,39 +155,79 @@ class FinanceRepository {
     );
   }
 
-  /// Inserts a user-entered transaction with no backing SMS (`message_id` NULL).
-  /// [bankId] is required; the sender is derived from the bank name in reads.
-  /// Aggregates recompute from stored rows, so callers should refresh the
-  /// finance providers afterwards. Returns the new row id.
+  /// Inserts a user-entered, bank-less transaction (`message_id` and
+  /// `bank_id` NULL). The note is trimmed (blank becomes null). Throws
+  /// [ArgumentError] for a note over [kNoteMaxLength] or a category on a row
+  /// that can't carry one. Aggregates recompute from stored rows, so callers
+  /// should refresh the finance providers afterwards. Returns the new row id.
   Future<int> insertManualTransaction({
-    required int bankId,
     required String amount,
     required TxType type,
     required DateTime date,
+    int? categoryId,
+    String? note,
     String? currency,
   }) async {
+    final trimmed = note?.trim();
+    final cleanNote = (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    if (cleanNote != null && cleanNote.length > kNoteMaxLength) {
+      throw ArgumentError.value(
+        note,
+        'note',
+        'must be at most $kNoteMaxLength characters',
+      );
+    }
+    if (categoryId != null &&
+        !isCategorizable(type: type, messageId: null, bankId: null)) {
+      throw ArgumentError.value(
+        categoryId,
+        'categoryId',
+        'a ${type.value} cannot have a category',
+      );
+    }
     final ms = date.millisecondsSinceEpoch;
     return _db.insert(AppDatabase.transactionsTable, {
       'message_id': null,
-      'bank_id': bankId,
+      'bank_id': null,
       'normalized_amount': amount,
       'normalized_currency': currency ?? kBaseCurrency,
       'type': type.value,
       'date': ms,
       'created_at': ms,
+      'category_id': categoryId,
+      'note': cleanNote,
     });
   }
 
-  /// Updates a transaction's amount and type. Aggregates recompute from stored
-  /// rows, so callers should refresh the finance providers afterwards.
+  /// Updates a transaction's amount, type and category. The category is
+  /// dropped when the (new type, row origin) can't carry one. Aggregates
+  /// recompute from stored rows, so callers should refresh the finance
+  /// providers afterwards.
   Future<void> updateTransaction(
     int id, {
     required String amount,
     required TxType type,
+    int? categoryId,
   }) async {
+    final rows = await _db.query(
+      AppDatabase.transactionsTable,
+      columns: ['message_id', 'bank_id'],
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    if (rows.isEmpty) return;
+    final ok = isCategorizable(
+      type: type,
+      messageId: rows.first['message_id'] as int?,
+      bankId: rows.first['bank_id'] as int?,
+    );
     await _db.update(
       AppDatabase.transactionsTable,
-      {'normalized_amount': amount, 'type': type.value},
+      {
+        'normalized_amount': amount,
+        'type': type.value,
+        'category_id': ok ? categoryId : null,
+      },
       where: 'id = ?',
       whereArgs: [id],
     );
@@ -532,6 +575,10 @@ class FinanceRepository {
     pairedWithId: row['paired_with_id'] as int?,
     pairedWithMessageId: row['paired_with_message_id'] as int?,
     billId: row['bill_id'] as int?,
+    categoryId: row['category_id'] as int?,
+    categoryName: row['category_name'] as String?,
+    categoryArgb: row['category_color'] as int?,
+    note: row['note'] as String?,
     message: _smsText(row['message_sender'], row['message_content']),
     pairedMessage: _smsText(
       row['paired_message_sender'],

@@ -15,10 +15,11 @@ import 'package:pawlet/ui/widgets/finance/transaction_entry_sheet.dart';
 class _ThrowingRepo implements FinanceRepository {
   @override
   Future<int> insertManualTransaction({
-    required int bankId,
     required String amount,
     required TxType type,
     required DateTime date,
+    int? categoryId,
+    String? note,
     String? currency,
   }) async => throw Exception('disk full');
 

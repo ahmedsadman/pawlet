@@ -129,7 +129,6 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
       await ref
           .read(financeRepositoryProvider)
           .insertManualTransaction(
-            bankId: _bankId!,
             amount: _amount.text.trim(),
             type: _type,
             date: _date,
