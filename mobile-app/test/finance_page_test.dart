@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/models/finance/bank.dart';
 import 'package:pawlet/state/providers.dart';
+import 'package:pawlet/utils/date_range.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
 import 'package:pawlet/ui/finance_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -122,4 +123,84 @@ void main() {
     final balance = tester.getTopLeft(find.text('Total Balance'));
     expect(card.dy, lessThan(balance.dy));
   });
+
+  Future<SharedPreferences> prefsWith(Map<String, Object> v) async {
+    SharedPreferences.setMockInitialValues(v);
+    return SharedPreferences.getInstance();
+  }
+
+  Future<void> pumpHome(
+    WidgetTester tester,
+    SharedPreferences prefs,
+    ({int count, DateTime? oldest}) visit,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...financeOverrides(homeVisit: visit),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+        ],
+        child: MaterialApp(theme: AppTheme.theme, home: const FinancePage()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets(
+    'shows the reminder snackbar with Categorize when there are new rows',
+    (tester) async {
+      final prefs = await prefsWith({});
+      await pumpHome(tester, prefs, (count: 2, oldest: DateTime.now()));
+      expect(
+        find.text('New transactions since your last visit. Categorize them?'),
+        findsOneWidget,
+      );
+      expect(find.text('Categorize'), findsOneWidget);
+    },
+  );
+
+  testWidgets('shows no snackbar when the check finds nothing', (tester) async {
+    final prefs = await prefsWith({});
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...financeOverrides(),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+        ],
+        child: MaterialApp(theme: AppTheme.theme, home: const FinancePage()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets(
+    'tapping Categorize scrolls to Transactions, shows Long-press to categorize, and widens the range when needed',
+    (tester) async {
+      tester.view.physicalSize = const Size(800, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final prefs = await prefsWith({
+        'tx_range': DateRangePreset.last7Days.key,
+      });
+      await pumpHome(tester, prefs, (
+        count: 3,
+        oldest: DateTime.now().subtract(const Duration(days: 40)),
+      ));
+      final scrollable = tester.state<ScrollableState>(
+        find.byType(Scrollable).first,
+      );
+      expect(scrollable.position.pixels, 0);
+
+      await tester.tap(find.text('Categorize'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(scrollable.position.pixels, greaterThan(0));
+      expect(find.text('Long-press to categorize'), findsOneWidget);
+      expect(prefs.getString('tx_range'), DateRangePreset.last3Months.key);
+    },
+  );
 }

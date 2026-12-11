@@ -3,6 +3,8 @@ import 'package:flutter/rendering.dart'; // ScrollDirection
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../state/finance_providers.dart';
+import '../state/providers.dart';
+import '../utils/date_range.dart';
 import 'banks_page.dart';
 import 'widgets/finance/balance_visibility_toggle.dart';
 import 'widgets/finance/credit_card_bills_section.dart';
@@ -28,6 +30,80 @@ class FinancePage extends ConsumerStatefulWidget {
 class _FinancePageState extends ConsumerState<FinancePage> {
   // Drives the FAB show/hide animation.
   bool _fabVisible = true;
+  final _transactionsKey = GlobalKey();
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (ref.read(selectedTabProvider) == kHomeTabIndex) _onHomeVisit();
+      },
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && ref.read(selectedTabProvider) == kHomeTabIndex) {
+        _onHomeVisit();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  /// Records the visit and, when new uncategorized transactions arrived since
+  /// the last one, nudges the user to categorize them.
+  Future<void> _onHomeVisit() async {
+    final ({int count, DateTime? oldest})? result;
+    try {
+      result = await ref.read(homeVisitCheckProvider)(DateTime.now());
+    } catch (_) {
+      return; // A reminder is never worth an error.
+    }
+    if (!mounted || result == null) return;
+    final oldest = result.oldest;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: const Text(
+          'New transactions since your last visit. Categorize them?',
+        ),
+        action: SnackBarAction(
+          label: 'Categorize',
+          onPressed: () => _showTransactions(oldest),
+        ),
+      ),
+    );
+  }
+
+  void _showTransactions(DateTime? oldest) {
+    if (!mounted) return;
+    if (oldest != null) {
+      final current = DateRangePreset.fromKey(
+        ref.read(settingsRepositoryProvider).txRange,
+        fallback: DateRangePreset.thisMonth,
+      );
+      final target = coveringPreset(current, oldest);
+      if (target != current) {
+        ref.read(txRangeRequestProvider.notifier).request(target);
+      }
+    }
+    final target = _transactionsKey.currentContext;
+    if (target != null) {
+      Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    }
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Long-press to categorize')));
+  }
 
   Future<void> _refresh() async {
     refreshAllFinance(ref);
@@ -93,6 +169,9 @@ class _FinancePageState extends ConsumerState<FinancePage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    ref.listen(selectedTabProvider, (_, tab) {
+      if (tab == kHomeTabIndex) _onHomeVisit();
+    });
 
     return Scaffold(
       // The page has no text inputs of its own; keyboards only appear from modal
@@ -128,23 +207,23 @@ class _FinancePageState extends ConsumerState<FinancePage> {
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(12),
-            child: const Column(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ReviewEntryCard(),
-                TotalBalanceCard(),
-                SizedBox(height: 8),
-                TrendsCard(),
+                const ReviewEntryCard(),
+                const TotalBalanceCard(),
+                const SizedBox(height: 8),
+                const TrendsCard(),
                 // Reveals the two cards above; it reads as their divider, so
                 // it replaces the usual gap.
-                BalanceVisibilityToggle(),
-                CreditCardBillsSection(),
-                SizedBox(height: 8),
-                SummaryGraphCard(),
-                SizedBox(height: 8),
-                TransactionsSection(),
+                const BalanceVisibilityToggle(),
+                const CreditCardBillsSection(),
+                const SizedBox(height: 8),
+                const SummaryGraphCard(),
+                const SizedBox(height: 8),
+                TransactionsSection(key: _transactionsKey),
                 // Bottom padding so the FAB never covers the last row.
-                SizedBox(height: 72),
+                const SizedBox(height: 72),
               ],
             ),
           ),
