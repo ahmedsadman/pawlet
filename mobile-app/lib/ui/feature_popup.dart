@@ -39,7 +39,8 @@ class FeaturePopupDialog extends StatelessWidget {
     final f = AppTheme.flavor;
     final text = Theme.of(context).textTheme;
     return Dialog(
-      child: Padding(
+      // Scrolls so large font sizes can't push "Got it" off screen.
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,

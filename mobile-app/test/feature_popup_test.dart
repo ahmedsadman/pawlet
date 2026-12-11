@@ -25,7 +25,11 @@ void main() {
   });
   tearDown(() async => db.close());
 
-  Future<void> pumpHost(WidgetTester tester, {required bool pending}) async {
+  Future<void> pumpHost(
+    WidgetTester tester, {
+    required bool pending,
+    double textScale = 1,
+  }) async {
     if (pending) {
       await tester.runAsync(
         () => writeMetaInt(db, AppDatabase.featurePopupPendingKey, 1),
@@ -34,6 +38,12 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.theme,
+        builder: (c, child) => MediaQuery(
+          data: MediaQuery.of(
+            c,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
         home: Builder(
           builder: (c) {
             context = c;
@@ -94,6 +104,22 @@ void main() {
     await closed(tester);
     expect(find.text('Got it'), findsNothing);
     expect(shown, isTrue);
+    expect(await flag(tester), isNull);
+  });
+
+  testWidgets('scrolls to Got it on a small screen with large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 480);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpHost(tester, pending: true, textScale: 2);
+
+    await tester.scrollUntilVisible(find.text('Got it'), 100);
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
+    await closed(tester);
+    expect(find.text('Got it'), findsNothing);
     expect(await flag(tester), isNull);
   });
 
