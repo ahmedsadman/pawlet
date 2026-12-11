@@ -124,16 +124,18 @@ final homeVisitCheckProvider = Provider<HomeVisitCheck>(
       ),
 );
 
-/// A date-range preset the Home Transactions section should switch to. The
-/// section applies it and clears the request.
-class TxRangeRequest extends Notifier<DateRangePreset?> {
+/// Asks the Home Transactions section to reveal rows as old as the given
+/// date: it widens its date range if needed and drops a type filter that hides
+/// expenses, then clears the request.
+class TxRangeRequest extends Notifier<DateTime?> {
   @override
-  DateRangePreset? build() => null;
+  DateTime? build() => null;
 
-  void request(DateRangePreset preset) => state = preset;
+  void request(DateTime oldest) => state = oldest;
 
   void clear() => state = null;
 }
 
-final txRangeRequestProvider =
-    NotifierProvider<TxRangeRequest, DateRangePreset?>(TxRangeRequest.new);
+final txRangeRequestProvider = NotifierProvider<TxRangeRequest, DateTime?>(
+  TxRangeRequest.new,
+);

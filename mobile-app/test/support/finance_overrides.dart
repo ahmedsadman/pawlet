@@ -6,6 +6,7 @@ import 'package:pawlet/models/finance/pairing_suggestion.dart';
 import 'package:pawlet/models/finance/summary.dart';
 import 'package:pawlet/models/finance/transactions_page.dart';
 import 'package:pawlet/models/finance/trends.dart';
+import 'package:pawlet/state/auth_providers.dart';
 import 'package:pawlet/state/finance_providers.dart';
 import 'package:pawlet/state/pairing_providers.dart';
 
@@ -44,8 +45,13 @@ List<Override> financeOverrides({
   bool hidden = false,
   List<PairingSuggestion> pairings = const [],
   ({int count, DateTime? oldest})? homeVisit,
+  HomeVisitCheck? homeVisitCheck,
+  AuthStatus authStatus = AuthStatus.unlocked,
 }) => [
-  homeVisitCheckProvider.overrideWithValue((now) async => homeVisit),
+  authControllerProvider.overrideWith(() => FakeAuth(authStatus)),
+  homeVisitCheckProvider.overrideWithValue(
+    homeVisitCheck ?? (now) async => homeVisit,
+  ),
   overrideBalanceHidden(hidden),
   banksProvider.overrideWith((ref) async => CachedResult(data: banks)),
   currencyProvider.overrideWith((ref) async => CachedResult(data: currency)),
@@ -71,3 +77,14 @@ List<Override> financeOverrides({
   ),
   pairingSuggestionsProvider.overrideWith((ref) async => pairings),
 ];
+
+/// An [AuthController] fixed at a status, changeable with [set].
+class FakeAuth extends AuthController {
+  FakeAuth(this._initial);
+  final AuthStatus _initial;
+
+  @override
+  AuthState build() => AuthState(status: _initial);
+
+  void set(AuthStatus status) => state = AuthState(status: status);
+}
