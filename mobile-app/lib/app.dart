@@ -138,6 +138,11 @@ class _RootShellState extends ConsumerState<RootShell>
   /// the SMS permission dialog fires one) can't slide the update sheet over it.
   bool _bootstrapped = false;
 
+  /// Tabs shown at least once. Stats stays unbuilt until then: an
+  /// [IndexedStack] keeps every child alive, and a hidden Stats page would
+  /// re-run its spending query on every data change.
+  final _visitedTabs = <int>{};
+
   List<Widget> get _pages => widget.pages ?? _defaultPages;
 
   @override
@@ -405,13 +410,19 @@ class _RootShellState extends ConsumerState<RootShell>
     // its own widgets and skips the plugin-backed providers).
     if (widget.pages == null) ref.watch(dataRevisionSyncProvider);
     final index = ref.watch(selectedTabProvider);
+    _visitedTabs.add(index);
+    final pages = IndexedStack(
+      index: index,
+      children: [
+        for (var i = 0; i < _pages.length; i++)
+          i == kStatsTabIndex && !_visitedTabs.contains(i)
+              ? const SizedBox.shrink()
+              : _pages[i],
+      ],
+    );
     return Scaffold(
       // Real app only: test mode injects its own widgets and has no database.
-      body: widget.pages == null
-          ? PairingPromptListener(
-              child: IndexedStack(index: index, children: _pages),
-            )
-          : IndexedStack(index: index, children: _pages),
+      body: widget.pages == null ? PairingPromptListener(child: pages) : pages,
       bottomNavigationBar: NavigationBar(
         selectedIndex: index,
         onDestinationSelected: (i) =>

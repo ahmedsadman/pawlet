@@ -16,7 +16,6 @@ import 'package:pawlet/state/finance_providers.dart';
 import 'package:pawlet/state/providers.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
 import 'package:pawlet/ui/widgets/categories/category_chip_row.dart';
-import 'package:pawlet/ui/widgets/categories/category_pill.dart';
 import 'package:pawlet/ui/widgets/expand_reveal.dart';
 import 'package:pawlet/ui/widgets/finance/finance_badge.dart';
 import 'package:pawlet/ui/widgets/finance/transactions_section.dart';
@@ -606,11 +605,11 @@ void main() {
         categoryArgb: 0xFFE64A19,
       ),
     );
-    expect(find.byType(CategoryPill), findsOneWidget);
+    expect(find.widgetWithText(FinanceBadge, 'Food'), findsOneWidget);
     expect(find.text('Food'), findsOneWidget);
 
     await _pumpOne(tester, _tx(1, TxType.expense, '30.00'));
-    expect(find.byType(CategoryPill), findsNothing);
+    expect(find.text('Food'), findsNothing);
   });
 
   testWidgets('bank-less manual row is titled by its note', (tester) async {

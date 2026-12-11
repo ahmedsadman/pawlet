@@ -1,7 +1,8 @@
 import 'package:path/path.dart' as p;
-import 'package:pawlet/data/app_meta.dart';
-import 'package:pawlet/theme/category_palette.dart';
 import 'package:sqflite/sqflite.dart';
+
+import '../theme/category_palette.dart';
+import 'app_meta.dart';
 
 /// Opens (and migrates) the shared sqflite database.
 ///

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../models/finance/transaction.dart';
 import '../../../utils/time_format.dart';
-import '../categories/category_pill.dart';
 import '../expand_reveal.dart';
 import 'amount_text.dart';
 import 'backing_message.dart';
@@ -81,8 +80,8 @@ class TransactionRow extends StatelessWidget {
                               color: theme.colorScheme.outline,
                             ),
                           if (tx.categoryName case final name?)
-                            CategoryPill(
-                              name: name,
+                            FinanceBadge(
+                              name,
                               color: Color(
                                 tx.categoryArgb ??
                                     theme.colorScheme.outline.toARGB32(),

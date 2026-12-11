@@ -10,6 +10,7 @@ import '../../../theme/catppuccin_theme.dart';
 import '../../../utils/currency_format.dart';
 import '../../../utils/date_range.dart';
 import '../categories/category_chip_row.dart';
+import '../categories/category_selection.dart';
 import '../categories/category_editor_sheet.dart';
 import '../hint_banner.dart';
 import '../keyboard_inset.dart';
@@ -404,16 +405,11 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
       setState(() => _error = 'Enter a valid amount');
       return;
     }
-    // Only persist a category that is categorizable for the chosen type. If the
-    // list is loaded and lacks the id it was deleted elsewhere, so drop it; if
-    // the list is unavailable (loading, reloading or error) pass the selection
-    // through. A reload still holds the previous list, which lacks a category
-    // just created with "+ New".
-    final async = ref.read(categoriesProvider);
-    final categories = async.isLoading || async.hasError ? null : async.value;
-    final stale =
-        categories != null && !categories.any((c) => c.id == _categoryId);
-    final categoryId = _categorizable && !stale ? _categoryId : null;
+    // Only persist a category that is categorizable for the chosen type and
+    // still exists.
+    final categoryId = _categorizable
+        ? liveCategoryId(ref.read(categoriesProvider), _categoryId)
+        : null;
     Navigator.of(
       context,
     ).pop((amount: text, type: _type, categoryId: categoryId));
