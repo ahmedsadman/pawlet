@@ -1,18 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/data/finance_repository.dart';
-import 'package:pawlet/models/finance/bank.dart';
+import 'package:pawlet/models/finance/category.dart';
 import 'package:pawlet/models/finance/transaction.dart';
 import 'package:pawlet/state/finance_providers.dart';
 import 'package:pawlet/state/providers.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
 import 'package:pawlet/ui/widgets/finance/transaction_entry_sheet.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-/// A repository whose manual insert always fails, to drive the sheet's error
-/// path. Only [insertManualTransaction] is exercised; other members throw.
-class _ThrowingRepo implements FinanceRepository {
+class _Call {
+  _Call(this.amount, this.type, this.categoryId, this.note);
+  final String amount;
+  final TxType type;
+  final int? categoryId;
+  final String? note;
+}
+
+/// Records manual inserts; optionally fails them. Other members throw.
+class _FakeRepo implements FinanceRepository {
+  _FakeRepo({this.fail = false});
+  final bool fail;
+  final calls = <_Call>[];
+
   @override
   Future<int> insertManualTransaction({
     required String amount,
@@ -21,7 +33,11 @@ class _ThrowingRepo implements FinanceRepository {
     int? categoryId,
     String? note,
     String? currency,
-  }) async => throw Exception('disk full');
+  }) async {
+    if (fail) throw Exception('disk full');
+    calls.add(_Call(amount, type, categoryId, note));
+    return 1;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>
@@ -29,26 +45,24 @@ class _ThrowingRepo implements FinanceRepository {
 }
 
 void main() {
-  Bank bank(int id, String name) => Bank(
-    id: id,
-    name: name,
-    accountType: 'deposit',
-    createdAt: DateTime(2026, 1, 1),
-    matchers: const [],
-  );
+  const food = Category(id: 1, name: 'Food', argb: 0xFFEED49F, sortOrder: 1);
+  const fuel = Category(id: 2, name: 'Fuel', argb: 0xFFA6DA95, sortOrder: 2);
 
-  // Pumps a host with an "open" button that launches the sheet, then taps it.
-  Future<void> openSheet(
-    WidgetTester tester, {
-    List<Bank> banks = const [],
-    List<Override> extra = const [],
-  }) async {
+  late SharedPreferences prefs;
+  late ProviderContainer container;
+  var currentCats = <Category>[food, fuel];
+
+  Future<void> openSheet(WidgetTester tester, {required _FakeRepo repo}) async {
+    final overrides = <Override>[
+      sharedPreferencesProvider.overrideWithValue(prefs),
+      financeRepositoryProvider.overrideWithValue(repo),
+      categoriesProvider.overrideWith((ref) async => currentCats),
+    ];
+    container = ProviderContainer(overrides: overrides);
+    addTearDown(container.dispose);
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          banksProvider.overrideWith((ref) async => CachedResult(data: banks)),
-          ...extra,
-        ],
+      UncontrolledProviderScope(
+        container: container,
         child: MaterialApp(
           theme: AppTheme.theme,
           home: Scaffold(
@@ -68,87 +82,183 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('shows an empty-state CTA when no banks exist', (tester) async {
-    await openSheet(tester, banks: const []);
-    expect(find.textContaining('Add a bank first'), findsOneWidget);
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+    currentCats = [food, fuel];
   });
 
-  testWidgets('renders bank picker, amount, type and date when banks exist', (
+  Finder button(String label) => find.widgetWithText(FilledButton, label);
+
+  Future<void> enterAmount(WidgetTester tester, String v) async {
+    await tester.enterText(find.widgetWithText(TextField, 'Amount'), v);
+    await tester.pump();
+  }
+
+  Future<void> toStepTwo(WidgetTester tester) async {
+    await enterAmount(tester, '450');
+    await tester.tap(button('Select Category →'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('step 1 shows Income/Expense, amount, note counter, date, CTA', (
     tester,
   ) async {
-    await openSheet(tester, banks: [bank(1, 'City'), bank(2, 'EBL')]);
-    expect(find.text('Select Bank'), findsOneWidget);
-    expect(find.text('Amount'), findsOneWidget);
+    await openSheet(tester, repo: _FakeRepo());
     expect(find.text('Income'), findsOneWidget);
     expect(find.text('Expense'), findsOneWidget);
-    // Manual add offers all three types, including Transfer.
-    expect(find.text('Transfer'), findsOneWidget);
-    expect(
-      find.widgetWithText(FilledButton, 'Add transaction'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('date field defaults to Today', (tester) async {
-    await openSheet(tester, banks: [bank(1, 'City')]);
+    expect(find.text('Transfer'), findsNothing);
+    expect(find.text('Amount'), findsOneWidget);
+    expect(find.text('0/100'), findsOneWidget);
     expect(find.text('Today'), findsOneWidget);
+    expect(find.text('Change date'), findsOneWidget);
+    expect(button('Select Category →'), findsOneWidget);
   });
 
-  testWidgets('blocks save until a bank and valid amount are set', (
+  testWidgets('Select Category is disabled until amount is valid', (
     tester,
   ) async {
-    await openSheet(tester, banks: [bank(1, 'City')]);
-    await tester.tap(find.widgetWithText(FilledButton, 'Add transaction'));
-    await tester.pumpAndSettle();
-    // Validation errors keep the sheet open (both the unselected bank and the
-    // empty amount are flagged).
-    expect(
-      find.widgetWithText(FilledButton, 'Add transaction'),
-      findsOneWidget,
-    );
-    expect(find.text('Please select a bank'), findsOneWidget);
-    expect(find.text('Enter a valid amount'), findsOneWidget);
+    await openSheet(tester, repo: _FakeRepo());
+    FilledButton cta() => tester.widget(button('Select Category →'));
+    expect(cta().onPressed, isNull);
+    await enterAmount(tester, '0');
+    expect(cta().onPressed, isNull);
+    await enterAmount(tester, '12.5');
+    expect(cta().onPressed, isNotNull);
   });
 
-  testWidgets('picks a bank via the picker sheet', (tester) async {
-    await openSheet(tester, banks: [bank(1, 'City'), bank(2, 'EBL')]);
-    await tester.tap(find.text('Select Bank'));
+  testWidgets('income saves directly with no category and no transfer switch', (
+    tester,
+  ) async {
+    final repo = _FakeRepo();
+    await openSheet(tester, repo: repo);
+    await tester.tap(find.text('Income'));
+    await tester.pump();
+    await enterAmount(tester, '100');
+    await tester.tap(button('Add Transaction'));
     await tester.pumpAndSettle();
-    // Picker lists the banks; choose one.
-    await tester.tap(find.text('EBL').last);
+    expect(repo.calls.single.type, TxType.income);
+    expect(repo.calls.single.categoryId, isNull);
+    expect(find.text('Mark as transfer'), findsNothing);
+    expect(find.text('Add transaction'), findsNothing); // sheet closed
+  });
+
+  testWidgets('expense goes to step 2; Add is disabled until a pick', (
+    tester,
+  ) async {
+    final repo = _FakeRepo();
+    await openSheet(tester, repo: repo);
+    await toStepTwo(tester);
+    expect(find.textContaining('Expense · 450.00 BDT · Today'), findsOneWidget);
+    FilledButton add() => tester.widget(button('Add Transaction'));
+    expect(add().onPressed, isNull);
+    await tester.tap(find.text('Fuel'));
+    await tester.pump();
+    expect(add().onPressed, isNotNull);
+    await tester.tap(button('Add Transaction'));
     await tester.pumpAndSettle();
-    // Chosen bank now shown on the field.
-    expect(find.text('EBL'), findsOneWidget);
+    expect(repo.calls.single.type, TxType.expense);
+    expect(repo.calls.single.categoryId, 2);
+  });
+
+  testWidgets('back from step 2 keeps amount and note', (tester) async {
+    await openSheet(tester, repo: _FakeRepo());
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Note (optional)'),
+      'lunch',
+    );
+    await toStepTwo(tester);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('450'), findsOneWidget);
+    expect(find.text('lunch'), findsOneWidget);
+  });
+
+  testWidgets('transfer switch saves a transfer and is remembered', (
+    tester,
+  ) async {
+    final repo = _FakeRepo();
+    await openSheet(tester, repo: repo);
+    await toStepTwo(tester);
+    await tester.tap(find.text('Food'));
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    await tester.tap(button('Add Transaction'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.single.type, TxType.transfer);
+    expect(repo.calls.single.categoryId, 1);
+    expect(prefs.getBool('manual_transfer_default'), isTrue);
+
+    // Reopen against a fresh container: only the stored pref carries over.
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
+    await openSheet(tester, repo: repo);
+    await toStepTwo(tester);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+  });
+
+  testWidgets('note longer than 100 chars cannot be entered', (tester) async {
+    await openSheet(tester, repo: _FakeRepo());
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Note (optional)'),
+      'a' * 120,
+    );
+    await tester.pump();
+    expect(find.text('100/100'), findsOneWidget);
+  });
+
+  testWidgets('blank note is sent as null', (tester) async {
+    final repo = _FakeRepo();
+    await openSheet(tester, repo: repo);
+    await tester.tap(find.text('Income'));
+    await tester.pump();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Note (optional)'),
+      '   ',
+    );
+    await enterAmount(tester, '5');
+    await tester.tap(button('Add Transaction'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.single.note, isNull);
+  });
+
+  testWidgets('selected category missing from list renders no selection', (
+    tester,
+  ) async {
+    final repo = _FakeRepo();
+    await openSheet(tester, repo: repo);
+    await toStepTwo(tester);
+    await tester.tap(find.text('Fuel'));
+    await tester.pump();
+    expect(
+      tester.widget<FilledButton>(button('Add Transaction')).onPressed,
+      isNotNull,
+    );
+
+    // The category is deleted while step 2 is open.
+    currentCats = [food];
+    container.invalidate(categoriesProvider);
+    await tester.pumpAndSettle();
+    expect(find.text('Fuel'), findsNothing);
+    expect(
+      tester.widget<FilledButton>(button('Add Transaction')).onPressed,
+      isNull,
+    );
   });
 
   testWidgets('a failed insert shows an error and keeps the sheet open', (
     tester,
   ) async {
-    await openSheet(
-      tester,
-      banks: [bank(1, 'City')],
-      extra: [financeRepositoryProvider.overrideWithValue(_ThrowingRepo())],
-    );
-
-    // Pick the (only) bank and a valid amount so the insert is attempted.
-    await tester.tap(find.text('Select Bank'));
+    await openSheet(tester, repo: _FakeRepo(fail: true));
+    await tester.tap(find.text('Income'));
+    await tester.pump();
+    await enterAmount(tester, '10');
+    await tester.tap(button('Add Transaction'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('City').last);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField), '10');
-
-    await tester.tap(find.widgetWithText(FilledButton, 'Add transaction'));
-    await tester.pumpAndSettle();
-
-    // Failure surfaced; sheet stays open and the button is usable again.
     expect(find.textContaining('Could not add transaction'), findsOneWidget);
     expect(
-      find.widgetWithText(FilledButton, 'Add transaction'),
-      findsOneWidget,
+      tester.widget<FilledButton>(button('Add Transaction')).onPressed,
+      isNotNull,
     );
-    final button = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Add transaction'),
-    );
-    expect(button.onPressed, isNotNull);
   });
 }
