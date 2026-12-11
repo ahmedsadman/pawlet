@@ -152,7 +152,7 @@ class _PairingPromptListenerState extends ConsumerState<PairingPromptListener> {
       children: [
         widget.child,
         if (allowed)
-          // Clears the Finance tab's FAB (56 px, 16 px margin); on the other
+          // Clears the Home tab's FAB (56 px, 16 px margin); on the other
           // tabs it just sits a little higher.
           Positioned(
             left: 16,

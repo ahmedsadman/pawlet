@@ -1,4 +1,5 @@
 import 'package:decimal/decimal.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -94,6 +95,62 @@ void main() {
     await tester.pump();
     expect(find.text('Transport'), findsOneWidget);
     expect(find.text('categorized spending'), findsOneWidget);
+  });
+
+  testWidgets('tapping a donut slice selects it; tapping again deselects', (
+    tester,
+  ) async {
+    await _pump(tester);
+    final donut = find.byType(PieChart);
+    final c = tester.getCenter(donut);
+    // Food (75%) spans 270 degrees clockwise from the top; its midpoint is
+    // 135 degrees, on the ring at radius ~94.
+    final p = c + const Offset(66.5, 66.5);
+
+    await tester.tapAt(p);
+    await tester.pump();
+    expect(find.text('75.0%'), findsOneWidget);
+    expect(find.text('categorized spending'), findsNothing);
+
+    await tester.tapAt(p);
+    await tester.pump();
+    expect(find.text('75.0%'), findsNothing);
+    expect(find.text('categorized spending'), findsOneWidget);
+  });
+
+  testWidgets('a selection dropped by a refresh dims nothing', (tester) async {
+    final data = ValueNotifier(_data);
+    SharedPreferences.setMockInitialValues({});
+    final sp = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(SettingsRepository(sp)),
+          currencyProvider.overrideWith(
+            (ref) async => const CachedResult(data: 'BDT'),
+          ),
+          categorySpendingProvider.overrideWith((ref, range) async {
+            ref.watch(dataRevisionProvider);
+            return CachedResult(data: data.value);
+          }),
+        ],
+        child: MaterialApp(theme: AppTheme.theme, home: const StatsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Transport'));
+    await tester.pump();
+
+    data.value = [_data.first];
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(StatsPage)),
+    );
+    container.read(dataRevisionProvider.notifier).bump();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Transport'), findsNothing);
+    expect(find.text('categorized spending'), findsOneWidget);
+    expect(tester.widget<Opacity>(find.byType(Opacity).first).opacity, 1);
   });
 
   testWidgets('empty data shows Nothing yet and the empty explanation', (
