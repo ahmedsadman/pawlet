@@ -79,6 +79,55 @@ void main() {
     expect(finder.hitTestable(), findsOneWidget);
   });
 
+  testWidgets('chip shows its color dot', (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        CategoryChipRow(
+          categories: _cats(2),
+          selectedId: null,
+          onChanged: (_) {},
+          onAddNew: () {},
+        ),
+      ),
+    );
+    final dot = tester.widget<Container>(
+      find.byKey(const ValueKey('chip-dot-1')),
+    );
+    expect((dot.decoration! as BoxDecoration).color, const Color(0xFFEED49F));
+  });
+
+  testWidgets('chip row scrolls when selectedId changes later', (tester) async {
+    Widget build(int? sel) => _wrap(
+      CategoryChipRow(
+        categories: _cats(30),
+        selectedId: sel,
+        onChanged: (_) {},
+        onAddNew: () {},
+      ),
+    );
+    await tester.pumpWidget(build(null));
+    await tester.pumpAndSettle();
+    expect(find.text('Cat 28').hitTestable(), findsNothing);
+    await tester.pumpWidget(build(28));
+    await tester.pumpAndSettle();
+    expect(find.text('Cat 28').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('chip row scrolls once categories load', (tester) async {
+    Widget build(List<Category> cats) => _wrap(
+      CategoryChipRow(
+        categories: cats,
+        selectedId: 28,
+        onChanged: (_) {},
+        onAddNew: () {},
+      ),
+    );
+    await tester.pumpWidget(build(const []));
+    await tester.pumpWidget(build(_cats(30)));
+    await tester.pumpAndSettle();
+    expect(find.text('Cat 28').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('grid shows + New category last and calls onAddNew', (
     tester,
   ) async {
