@@ -519,44 +519,45 @@ void main() {
   });
 
   group('manual transactions', () {
-    test(
-      'lists a manual (null message_id) row with bank name as sender',
-      () async {
-        final db = await openTestDb();
-        final bank = await insertBank(db, name: 'City', accountType: 'deposit');
-        final repo = FinanceRepository(db);
+    Future<int> grocery(dynamic db) async {
+      final rows = await db.query('categories', where: "name = 'Grocery'");
+      return rows.single['id'] as int;
+    }
 
-        final id = await repo.insertManualTransaction(
-          bankId: bank,
-          amount: '250.00',
-          type: TxType.expense,
-          date: DateTime(2026, 5, 1),
-          currency: 'BDT',
-        );
-        expect(id, greaterThan(0));
+    test('lists a bank-less manual row with an empty sender', () async {
+      final db = await openTestDb();
+      final repo = FinanceRepository(db);
 
-        final page = (await repo.transactions(const TxQuery())).data;
-        final tx = page.transactions.single;
-        expect(tx.messageId, isNull);
-        expect(tx.bankName, 'City');
-        expect(tx.sender, 'City'); // COALESCE(sms.sender, bank.name)
-        expect(tx.message, isNull);
-        expect(tx.pairedMessage, isNull);
-        expect(_n(tx.normalizedAmount), 250);
-        expect(tx.type, TxType.expense);
-        expect(_n(page.totals.expense), 250);
-        await db.close();
-      },
-    );
+      final id = await repo.insertManualTransaction(
+        amount: '250.00',
+        type: TxType.expense,
+        date: DateTime(2026, 5, 1),
+        currency: 'BDT',
+      );
+      expect(id, greaterThan(0));
+
+      final page = (await repo.transactions(const TxQuery())).data;
+      final tx = page.transactions.single;
+      expect(tx.messageId, isNull);
+      expect(tx.bankId, isNull);
+      expect(tx.isManual, isTrue);
+      expect(tx.isBankless, isTrue);
+      expect(tx.sender, '');
+      expect(tx.title, 'Manual entry');
+      expect(tx.message, isNull);
+      expect(tx.pairedMessage, isNull);
+      expect(_n(tx.normalizedAmount), 250);
+      expect(tx.type, TxType.expense);
+      expect(_n(page.totals.expense), 250);
+      await db.close();
+    });
 
     test(
       'insertManualTransaction falls back to repo currency when omitted',
       () async {
         final db = await openTestDb();
-        final bank = await insertBank(db, name: 'City');
         final repo = FinanceRepository(db);
         await repo.insertManualTransaction(
-          bankId: bank,
           amount: '5.00',
           type: TxType.income,
           date: DateTime(2026, 5, 1),
@@ -568,6 +569,168 @@ void main() {
         await db.close();
       },
     );
+
+    test('transactions() returns category name, color and note', () async {
+      final db = await openTestDb();
+      final repo = FinanceRepository(db);
+      await repo.insertManualTransaction(
+        amount: '40',
+        type: TxType.expense,
+        date: DateTime(2026, 5, 1),
+        categoryId: await grocery(db),
+        note: 'Agora',
+      );
+      final tx = (await repo.transactions(
+        const TxQuery(),
+      )).data.transactions.single;
+      expect(tx.categoryName, 'Grocery');
+      expect(tx.categoryArgb, 0xFFA6DA95);
+      expect(tx.note, 'Agora');
+      expect(tx.title, 'Agora');
+      await db.close();
+    });
+
+    test('title falls back to category name, then Manual entry', () async {
+      final db = await openTestDb();
+      final repo = FinanceRepository(db);
+      await repo.insertManualTransaction(
+        amount: '1',
+        type: TxType.expense,
+        date: DateTime(2026, 5, 2),
+        categoryId: await grocery(db),
+      );
+      await repo.insertManualTransaction(
+        amount: '2',
+        type: TxType.expense,
+        date: DateTime(2026, 5, 1),
+      );
+      final txs = (await repo.transactions(const TxQuery())).data.transactions;
+      expect(txs[0].title, 'Grocery');
+      expect(txs[1].title, 'Manual entry');
+      await db.close();
+    });
+
+    test(
+      'title of SMS and old bank-attached manual rows is the sender/bank name',
+      () async {
+        final db = await openTestDb();
+        final bank = await insertBank(db, name: 'City');
+        final m = await insertSms(db, sender: 'BKASH', ts: 1);
+        await insertTx(
+          db,
+          messageId: m,
+          amount: '1',
+          type: 'expense',
+          date: DateTime(2026, 5, 2),
+          note: 'ignored',
+        );
+        await insertTx(
+          db,
+          messageId: null,
+          bankId: bank,
+          amount: '2',
+          type: 'expense',
+          date: DateTime(2026, 5, 1),
+        );
+        final txs = (await FinanceRepository(
+          db,
+        ).transactions(const TxQuery())).data.transactions;
+        expect(txs[0].title, 'BKASH');
+        expect(txs[1].title, 'City');
+        expect(txs[1].sender, 'City');
+        expect(txs[1].isManual, isTrue);
+        expect(txs[1].isBankless, isFalse);
+        await db.close();
+      },
+    );
+
+    test('insertManualTransaction stores a blank note as null', () async {
+      final db = await openTestDb();
+      final repo = FinanceRepository(db);
+      await repo.insertManualTransaction(
+        amount: '1',
+        type: TxType.expense,
+        date: DateTime(2026, 5, 1),
+        note: '   ',
+      );
+      final tx = (await repo.transactions(
+        const TxQuery(),
+      )).data.transactions.single;
+      expect(tx.note, isNull);
+      await db.close();
+    });
+
+    test('insertManualTransaction rejects a 101-char note', () async {
+      final db = await openTestDb();
+      final repo = FinanceRepository(db);
+      expect(
+        () => repo.insertManualTransaction(
+          amount: '1',
+          type: TxType.expense,
+          date: DateTime(2026, 5, 1),
+          note: 'x' * 101,
+        ),
+        throwsArgumentError,
+      );
+      await db.close();
+    });
+
+    test('insertManualTransaction rejects a category on income', () async {
+      final db = await openTestDb();
+      final repo = FinanceRepository(db);
+      expect(
+        () async => repo.insertManualTransaction(
+          amount: '1',
+          type: TxType.income,
+          date: DateTime(2026, 5, 1),
+          categoryId: await grocery(db),
+        ),
+        throwsArgumentError,
+      );
+      await db.close();
+    });
+
+    test(
+      'insertManualTransaction stores transfer with category and null bank',
+      () async {
+        final db = await openTestDb();
+        final repo = FinanceRepository(db);
+        final cat = await grocery(db);
+        final id = await repo.insertManualTransaction(
+          amount: '9',
+          type: TxType.transfer,
+          date: DateTime(2026, 5, 1),
+          categoryId: cat,
+        );
+        final row = (await db.query(
+          'transactions',
+          where: 'id = ?',
+          whereArgs: [id],
+        )).single;
+        expect(row['category_id'], cat);
+        expect(row['bank_id'], isNull);
+        expect(row['type'], 'transfer');
+        await db.close();
+      },
+    );
+
+    test('transfers are still excluded from totals', () async {
+      final db = await openTestDb();
+      final repo = FinanceRepository(db);
+      await repo.insertManualTransaction(
+        amount: '10',
+        type: TxType.expense,
+        date: DateTime(2026, 5, 1),
+      );
+      await repo.insertManualTransaction(
+        amount: '500',
+        type: TxType.transfer,
+        date: DateTime(2026, 5, 1),
+      );
+      final page = (await repo.transactions(const TxQuery())).data;
+      expect(_n(page.totals.expense), 10);
+      await db.close();
+    });
   });
 
   group('updateTransaction', () {
@@ -592,5 +755,90 @@ void main() {
       expect(tx.type, TxType.income);
       await db.close();
     });
+
+    test(
+      'updateTransaction clears category when row stops being categorizable',
+      () async {
+        final db = await openTestDb();
+        final cat =
+            (await db.query(
+                  'categories',
+                  where: "name = 'Grocery'",
+                )).single['id']
+                as int;
+        final m = await insertSms(db, sender: 'A', ts: 1);
+        final id = await insertTx(
+          db,
+          messageId: m,
+          amount: '50',
+          type: 'expense',
+          date: DateTime(2026, 1, 1),
+          categoryId: cat,
+        );
+        final repo = FinanceRepository(db);
+        Future<Object?> categoryOf() async => (await db.query(
+          'transactions',
+          where: 'id = ?',
+          whereArgs: [id],
+        )).single['category_id'];
+
+        await repo.updateTransaction(
+          id,
+          amount: '50',
+          type: TxType.expense,
+          categoryId: cat,
+        );
+        expect(await categoryOf(), cat);
+        await repo.updateTransaction(
+          id,
+          amount: '50',
+          type: TxType.transfer,
+          categoryId: cat,
+        );
+        expect(await categoryOf(), isNull);
+        await repo.updateTransaction(
+          id,
+          amount: '50',
+          type: TxType.income,
+          categoryId: cat,
+        );
+        expect(await categoryOf(), isNull);
+        await db.close();
+      },
+    );
+
+    test(
+      'updateTransaction keeps category for a bank-less manual row switched to transfer',
+      () async {
+        final db = await openTestDb();
+        final cat =
+            (await db.query(
+                  'categories',
+                  where: "name = 'Grocery'",
+                )).single['id']
+                as int;
+        final repo = FinanceRepository(db);
+        final id = await repo.insertManualTransaction(
+          amount: '5',
+          type: TxType.expense,
+          date: DateTime(2026, 5, 1),
+          categoryId: cat,
+        );
+        await repo.updateTransaction(
+          id,
+          amount: '5',
+          type: TxType.transfer,
+          categoryId: cat,
+        );
+        final row = (await db.query(
+          'transactions',
+          where: 'id = ?',
+          whereArgs: [id],
+        )).single;
+        expect(row['category_id'], cat);
+        expect(row['type'], 'transfer');
+        await db.close();
+      },
+    );
   });
 }

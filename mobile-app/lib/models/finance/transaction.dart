@@ -14,6 +14,22 @@ enum TxType {
       values.firstWhere((t) => t.value == value, orElse: () => TxType.expense);
 }
 
+/// Longest note a transaction may carry.
+const int kNoteMaxLength = 100;
+
+/// Whether a row may carry a category. Income never does; expenses always can;
+/// a transfer only when it is a bank-less manual entry (SMS and bank-attached
+/// transfers are internal money movement).
+bool isCategorizable({
+  required TxType type,
+  required int? messageId,
+  required int? bankId,
+}) => switch (type) {
+  TxType.income => false,
+  TxType.expense => true,
+  TxType.transfer => messageId == null && bankId == null,
+};
+
 /// A single transaction row.
 class TransactionItem {
   const TransactionItem({
@@ -34,6 +50,10 @@ class TransactionItem {
     this.billId,
     this.message,
     this.pairedMessage,
+    this.categoryId,
+    this.categoryName,
+    this.categoryArgb,
+    this.note,
   });
 
   final int id;
@@ -61,6 +81,24 @@ class TransactionItem {
 
   /// The paired transaction's backing SMS, when there is one.
   final SmsText? pairedMessage;
+
+  final int? categoryId;
+  final String? categoryName;
+  final int? categoryArgb;
+  final String? note;
+
+  /// True for a user-entered row (no backing SMS).
+  bool get isManual => messageId == null;
+
+  /// True for a manual row with no bank attached (all new manual entries).
+  bool get isBankless => messageId == null && bankId == null;
+
+  bool get canCarryCategory =>
+      isCategorizable(type: type, messageId: messageId, bankId: bankId);
+
+  /// Display title: the note/category for bank-less rows, else the sender.
+  String get title =>
+      isBankless ? (note ?? categoryName ?? 'Manual entry') : sender;
 
   bool get isCreditCard => bankAccountType == 'credit';
 
