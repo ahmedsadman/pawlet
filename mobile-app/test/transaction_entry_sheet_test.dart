@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pawlet/data/categories_repository.dart';
 import 'package:pawlet/data/finance_repository.dart';
 import 'package:pawlet/models/finance/category.dart';
 import 'package:pawlet/models/finance/transaction.dart';
@@ -20,6 +21,23 @@ class _Call {
 }
 
 /// Records manual inserts; optionally fails them. Other members throw.
+/// Category repo whose insert appends to the shared list the provider reads.
+class _FakeCategoriesRepo implements CategoriesRepository {
+  _FakeCategoriesRepo(this.onInsert);
+  final Category Function(String name) onInsert;
+
+  @override
+  Future<int> suggestColor() async => 0xFFEED49F;
+
+  @override
+  Future<Category> insert({required String name, required int argb}) async =>
+      onInsert(name);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError(invocation.memberName.toString());
+}
+
 class _FakeRepo implements FinanceRepository {
   _FakeRepo({this.fail = false});
   final bool fail;
@@ -52,9 +70,14 @@ void main() {
   late ProviderContainer container;
   var currentCats = <Category>[food, fuel];
 
-  Future<void> openSheet(WidgetTester tester, {required _FakeRepo repo}) async {
+  Future<void> openSheet(
+    WidgetTester tester, {
+    required _FakeRepo repo,
+    List<Override> extra = const [],
+  }) async {
     final overrides = <Override>[
       sharedPreferencesProvider.overrideWithValue(prefs),
+      ...extra,
       financeRepositoryProvider.overrideWithValue(repo),
       categoriesProvider.overrideWith((ref) async => currentCats),
     ];
@@ -135,11 +158,12 @@ void main() {
     await tester.tap(find.text('Income'));
     await tester.pump();
     await enterAmount(tester, '100');
+    expect(find.text('Mark as transfer'), findsNothing);
+    expect(find.byType(Switch), findsNothing);
     await tester.tap(button('Add Transaction'));
     await tester.pumpAndSettle();
     expect(repo.calls.single.type, TxType.income);
     expect(repo.calls.single.categoryId, isNull);
-    expect(find.text('Mark as transfer'), findsNothing);
     expect(find.text('Add transaction'), findsNothing); // sheet closed
   });
 
@@ -180,6 +204,7 @@ void main() {
     final repo = _FakeRepo();
     await openSheet(tester, repo: repo);
     await toStepTwo(tester);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
     await tester.tap(find.text('Food'));
     await tester.tap(find.byType(Switch));
     await tester.pump();
@@ -260,5 +285,60 @@ void main() {
       tester.widget<FilledButton>(button('Add Transaction')).onPressed,
       isNotNull,
     );
+  });
+
+  testWidgets('+ New category comes back selected in step 2', (tester) async {
+    final repo = _FakeRepo();
+    await openSheet(
+      tester,
+      repo: repo,
+      extra: [
+        categoriesRepositoryProvider.overrideWithValue(
+          _FakeCategoriesRepo((name) {
+            final c = Category(
+              id: 9,
+              name: name,
+              argb: 0xFFEED49F,
+              sortOrder: 9,
+            );
+            currentCats = [...currentCats, c];
+            return c;
+          }),
+        ),
+      ],
+    );
+    await toStepTwo(tester);
+    await tester.tap(find.text('+ New category'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Pets');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<FilledButton>(button('Add Transaction')).onPressed,
+      isNotNull,
+    );
+    await tester.tap(button('Add Transaction'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.single.categoryId, 9);
+  });
+
+  testWidgets('step 2 does not overflow on a small screen with large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 560);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await openSheet(tester, repo: _FakeRepo());
+    await enterAmount(tester, '450');
+    await tester.ensureVisible(button('Select Category →'));
+    await tester.tap(button('Select Category →'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    // Step 2 scrolls, so the switch and button stay reachable.
+    await tester.ensureVisible(button('Add Transaction'));
+    expect(find.text('Mark as transfer'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

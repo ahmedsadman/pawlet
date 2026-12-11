@@ -127,11 +127,6 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
             categoryId: isExpense ? categoryId : null,
             note: _note.text.trim().isEmpty ? null : _note.text.trim(),
           );
-      if (isExpense) {
-        await ref
-            .read(settingsRepositoryProvider)
-            .setManualTransferDefault(_transfer);
-      }
     } catch (e) {
       // Re-enable the form and surface the failure; keep the sheet open so the
       // user can retry without losing their input.
@@ -141,6 +136,15 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
         context,
       ).showSnackBar(SnackBar(content: Text('Could not add transaction: $e')));
       return;
+    }
+    // The row is saved; remembering the switch is best-effort and must not
+    // report the save as failed (a retry would duplicate the row).
+    if (isExpense) {
+      try {
+        await ref
+            .read(settingsRepositoryProvider)
+            .setManualTransferDefault(_transfer);
+      } catch (_) {}
     }
     if (!mounted) return;
     refreshAllFinance(ref);
@@ -259,69 +263,87 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
 
   Widget _stepTwo(ThemeData theme) {
     final categoriesAsync = ref.watch(categoriesProvider);
-    final loaded = categoriesAsync.asData?.value;
+    final loaded = categoriesAsync.value;
     final selected = _effectiveCategoryId(loaded);
     final amount = double.tryParse(_amount.text.trim()) ?? 0;
-    final gridHeight = MediaQuery.sizeOf(context).height * 0.4;
-    return Column(
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    return SingleChildScrollView(
       key: const ValueKey(1),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            IconButton(
-              tooltip: 'Back',
-              icon: const Icon(Icons.arrow_back),
-              onPressed: _saving ? null : () => _goToStep(0),
-            ),
-            Expanded(
-              child: Text(
-                'Expense · ${formatMoney(amount, kBaseCurrency)} · '
-                '${dateLabel(_date)}',
-                style: theme.textTheme.titleMedium,
-                overflow: TextOverflow.ellipsis,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Back',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: _saving ? null : () => _goToStep(0),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: gridHeight,
-          child: loaded != null
-              ? CategoryGrid(
-                  categories: loaded,
-                  selectedId: selected,
-                  onSelected: (id) => setState(() => _categoryId = id),
-                  onAddNew: _addCategory,
-                )
-              : Center(
-                  child: categoriesAsync.hasError
-                      ? const Text('Could not load categories')
-                      : const CircularProgressIndicator(),
+              Expanded(
+                child: Text(
+                  'Expense · ${formatMoney(amount, kBaseCurrency)} · '
+                  '${dateLabel(_date)}',
+                  style: theme.textTheme.titleMedium,
+                  overflow: TextOverflow.ellipsis,
                 ),
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Mark as transfer'),
-          subtitle: const Text(
-            "Won't count toward income or expense. Use it when the money was "
-            'already counted, like spending cash you withdrew from an ATM.',
+              ),
+            ],
           ),
-          value: _transfer,
-          onChanged: (v) => setState(() => _transfer = v),
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: selected == null || _saving
-                ? null
-                : () => _save(selected),
-            child: const Text('Add Transaction'),
+          const SizedBox(height: 8),
+          SizedBox(
+            // Capped at 40% of the screen, but never so tall that the rest of
+            // the step overflows on short screens.
+            height: (screenHeight * 0.4).clamp(120.0, 320.0),
+            child: loaded != null
+                ? _bottomFade(
+                    CategoryGrid(
+                      categories: loaded,
+                      selectedId: selected,
+                      onSelected: (id) => setState(() => _categoryId = id),
+                      onAddNew: _addCategory,
+                    ),
+                  )
+                : Center(
+                    child: categoriesAsync.hasError
+                        ? const Text('Could not load categories')
+                        : const CircularProgressIndicator(),
+                  ),
           ),
-        ),
-      ],
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Mark as transfer'),
+            subtitle: const Text(
+              "Won't count toward income or expense. Use it when the money was "
+              'already counted, like spending cash you withdrew from an ATM.',
+            ),
+            value: _transfer,
+            onChanged: (v) => setState(() => _transfer = v),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: selected == null || _saving
+                  ? null
+                  : () => _save(selected),
+              child: const Text('Add Transaction'),
+            ),
+          ),
+        ],
+      ),
     );
   }
+
+  /// Fades the bottom edge of a scroll area to hint at more content.
+  Widget _bottomFade(Widget child) => ShaderMask(
+    blendMode: BlendMode.dstIn,
+    shaderCallback: (rect) => const LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
+      stops: [0, 0.9, 1],
+    ).createShader(rect),
+    child: child,
+  );
 }
