@@ -266,15 +266,15 @@ class FinanceRepository {
         'a ${type.value} cannot have a category',
       );
     }
-    final ms = date.millisecondsSinceEpoch;
     return _db.insert(AppDatabase.transactionsTable, {
       'message_id': null,
       'bank_id': null,
       'normalized_amount': amount,
       'normalized_currency': currency ?? kBaseCurrency,
       'type': type.value,
-      'date': ms,
-      'created_at': ms,
+      'date': date.millisecondsSinceEpoch,
+      // When the row was written, unlike [date] which the user picks.
+      'created_at': DateTime.now().millisecondsSinceEpoch,
       'category_id': categoryId,
       'note': cleanNote,
     });
