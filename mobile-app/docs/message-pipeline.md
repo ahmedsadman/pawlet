@@ -264,7 +264,7 @@ Any pass that changed data increments a DB-backed change token
 so background work counts too. While the app is foreground, the UI polls that token every
 couple of seconds (`DataRevisionSync` in `lib/state/providers.dart`, kept alive by
 `RootShell`); the read is a single primary-key lookup, and when the token moves it bumps an
-in-memory revision that History and Finance watch, so processed records surface — Queue →
+in-memory revision that History and Home watch, so processed records surface — Queue →
 History moves, balances, transactions — with no manual pull-to-refresh. The token lives in
 the DB precisely because a background isolate can't signal the UI isolate's memory
 directly. On resume the app also bumps the in-memory revision (`lib/app.dart`) for an

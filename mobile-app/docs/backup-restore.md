@@ -58,7 +58,11 @@ Included:
 - The four core SQLite tables — `sms_records`, `banks`, `transactions`, `bills`.
 - The optional `pairing_rejections` table (exported always; restored when present;
   backups from before this table existed restore fine). See [Pairing Review](pairing-review.md).
-- User settings (the finance-view preferences).
+- The `categories` table (expense categories). Exported always; on restore it is replaced only when
+  the backup contains it. An older backup without it leaves the current categories untouched
+  (deliberately not wiped, otherwise the user would end up with none). See
+  [Expense categories](expense-categories.md).
+- User settings (the finance-view preferences, including the Stats range and the manual-transfer switch).
 
 Deliberately excluded:
 
@@ -198,6 +202,8 @@ plus user-entered manual transactions (which have no backing SMS).
 | `type` | TEXT | required |
 | `date` | INTEGER | required, epoch ms |
 | `created_at` | INTEGER | required, epoch ms |
+| `category_id` | INTEGER | nullable; → `categories.id`. Optional on restore (older backups omit it). A value pointing at a category that does not exist after restore is reset to null |
+| `note` | TEXT | nullable; free text from manual entries. Optional on restore |
 
 **`bills`** — one per message classified as a bill/statement.
 
@@ -214,6 +220,16 @@ plus user-entered manual transactions (which have no backing SMS).
 | `paid_at` | INTEGER | nullable, epoch ms |
 | `created_at` | INTEGER | required, epoch ms |
 | `status_overridden` | INTEGER | `0`/`1`, default `0`; `1` = paid/unpaid set by the user. Optional on restore (older backups omit it) |
+
+**`categories`** — optional on restore; see [Expense categories](expense-categories.md).
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | INTEGER | primary key, preserved |
+| `name` | TEXT | required; unique ignoring case |
+| `color` | INTEGER | required; ARGB |
+| `sort_order` | INTEGER | required |
+| `created_at` | INTEGER | required, epoch ms |
 
 **`pairing_rejections`** — optional; user's "No" answers in pairing review. See
 [Pairing Review](pairing-review.md).
@@ -232,13 +248,15 @@ up; anything else in `settings` is ignored.
 
 | Key | Type | Meaning |
 |---|---|---|
-| `summary_range` | string | saved Finance summary range |
+| `summary_range` | string | saved Home summary range |
 | `tx_range` | string | saved transactions range |
 | `tx_types` | string | comma-joined transaction-type filter |
 | `tx_sort` | string | transactions sort key |
 | `llm_enabled` | bool | "Use LLM for unknown messages" switch (default true); visible and effective only in proxy/opted-out modes |
 | `tx_type_hint_seen` | bool | one-time hint dismissed |
 | `bill_actions_hint_seen` | bool | one-time bill long-press hint dismissed |
+| `stats_range` | string | saved Stats tab range |
+| `manual_transfer_default` | bool | last position of the "Mark as transfer" switch in manual entry |
 | `history_hint_seen_v2` | bool | one-time History hint dismissed (the older `history_hint_seen` key is no longer read, so it is ignored on restore) |
 
 Older backups may carry `hide_balance`. It is ignored on restore: balance visibility is no longer a setting (balances start hidden on every launch and resume).
