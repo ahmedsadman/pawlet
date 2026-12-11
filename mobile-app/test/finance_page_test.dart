@@ -211,6 +211,7 @@ void main() {
     late SharedPreferences prefs;
     late int checks;
     late Completer<({int count, DateTime? oldest})?>? gate;
+    late bool Function() onScreen;
 
     Future<void> pumpVisit(
       WidgetTester tester, {
@@ -225,8 +226,9 @@ void main() {
           overrides: [
             ...financeOverrides(
               authStatus: auth,
-              homeVisitCheck: (now) async {
+              homeVisitCheck: (now, stillOnScreen) async {
                 checks++;
+                onScreen = stillOnScreen;
                 if (gate != null) return gate!.future;
                 return (count: 1, oldest: DateTime.now());
               },
@@ -282,7 +284,7 @@ void main() {
       final c = ProviderContainer(
         overrides: [
           ...financeOverrides(
-            homeVisitCheck: (now) async {
+            homeVisitCheck: (now, stillOnScreen) async {
               checks++;
               return null;
             },
@@ -318,6 +320,81 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Categorize'), findsOneWidget);
+    });
+
+    FakeAuth fakeAuth(WidgetTester tester) =>
+        container(tester).read(authControllerProvider.notifier) as FakeAuth;
+
+    void backgroundAndResume(WidgetTester tester) {
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+    }
+
+    testWidgets('resume waits for the lock decision; a re-lock skips the '
+        'check until unlock', (tester) async {
+      await pumpVisit(tester);
+      expect(checks, 1);
+      final auth = fakeAuth(tester);
+      final settle = Completer<void>();
+      auth.settled = settle.future;
+
+      backgroundAndResume(tester);
+      await tester.pump();
+      await tester.pump();
+      expect(checks, 1);
+
+      // The screen went off while away: the platform answers "lock".
+      auth.set(AuthStatus.locked);
+      settle.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(checks, 1);
+
+      auth.set(AuthStatus.unlocked);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(checks, 2);
+    });
+
+    testWidgets('resume checks once the lock decision keeps it unlocked', (
+      tester,
+    ) async {
+      await pumpVisit(tester);
+      expect(checks, 1);
+      final settle = Completer<void>();
+      fakeAuth(tester).settled = settle.future;
+
+      backgroundAndResume(tester);
+      await tester.pump();
+      expect(checks, 1);
+
+      settle.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(checks, 2);
+    });
+
+    testWidgets('a lock during the check drops its result', (tester) async {
+      final completer = Completer<({int count, DateTime? oldest})?>();
+      await pumpVisit(tester, completer: completer);
+      expect(checks, 1);
+      expect(onScreen(), isTrue);
+
+      fakeAuth(tester).set(AuthStatus.locked);
+      expect(onScreen(), isFalse);
+
+      completer.complete((count: 1, oldest: DateTime.now()));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(SnackBar), findsNothing);
     });
   });
 

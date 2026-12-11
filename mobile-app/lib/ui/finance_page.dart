@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'; // ScrollDirection
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,13 +40,7 @@ class _FinancePageState extends ConsumerState<FinancePage> {
   @override
   void initState() {
     super.initState();
-    // On resume the lock may re-engage a moment later; defer a frame and
-    // re-check, and rely on the unlock transition otherwise.
-    _lifecycle = AppLifecycleListener(
-      onResume: () => WidgetsBinding.instance.addPostFrameCallback((_) {
-        _onHomeVisit();
-      }),
-    );
+    _lifecycle = AppLifecycleListener(onResume: () => unawaited(_onResume()));
     WidgetsBinding.instance.addPostFrameCallback((_) => _onHomeVisit());
   }
 
@@ -60,6 +56,15 @@ class _FinancePageState extends ConsumerState<FinancePage> {
       ref.read(authControllerProvider).status == AuthStatus.unlocked &&
       ref.read(selectedTabProvider) == kHomeTabIndex;
 
+  /// On a resume after the screen went off, the status still reads unlocked
+  /// until the platform answers whether to re-lock. Waits for that answer, so
+  /// a check never stamps the visit (or shows the nudge) under a lock about to
+  /// engage; when it does lock, the unlock transition runs the check instead.
+  Future<void> _onResume() async {
+    await ref.read(authControllerProvider.notifier).resumeSettled;
+    await _onHomeVisit();
+  }
+
   /// Records the visit and, when new uncategorized transactions arrived since
   /// the last one, nudges the user to categorize them. One check at a time.
   Future<void> _onHomeVisit() async {
@@ -67,14 +72,17 @@ class _FinancePageState extends ConsumerState<FinancePage> {
     _checking = true;
     final ({int count, DateTime? oldest})? result;
     try {
-      result = await ref.read(homeVisitCheckProvider)(DateTime.now());
+      result = await ref.read(homeVisitCheckProvider)(
+        DateTime.now(),
+        () => _homeOnScreen,
+      );
     } catch (e) {
       debugPrint('Home visit check failed: $e');
       return;
     } finally {
       _checking = false;
     }
-    if (!mounted || result == null) return;
+    if (!mounted || result == null || !_homeOnScreen) return;
     final oldest = result.oldest ?? DateTime.now();
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();

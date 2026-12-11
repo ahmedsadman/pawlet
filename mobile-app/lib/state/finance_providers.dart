@@ -112,18 +112,23 @@ final billHintSeenProvider = NotifierProvider<BillHintSeen, bool>(
   BillHintSeen.new,
 );
 
-/// Records a Home visit at the given time; see [recordHomeVisit]. A provider
-/// so page tests can stand in for the database-backed check.
+/// Records a Home visit at the given time while Home stays on screen; see
+/// [recordHomeVisit]. A provider so page tests can stand in for the
+/// database-backed check.
 typedef HomeVisitCheck =
-    Future<({int count, DateTime? oldest})?> Function(DateTime now);
+    Future<({int count, DateTime? oldest})?> Function(
+      DateTime now,
+      bool Function() stillOnScreen,
+    );
 
 final homeVisitCheckProvider = Provider<HomeVisitCheck>(
   (ref) =>
-      (now) => recordHomeVisit(
+      (now, stillOnScreen) => recordHomeVisit(
         settings: ref.read(settingsRepositoryProvider),
         finance: ref.read(financeRepositoryProvider),
         db: ref.read(databaseProvider),
         now: now,
+        stillOnScreen: stillOnScreen,
       ),
 );
 
