@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter/painting.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -105,7 +106,7 @@ class CategoriesRepository {
 
   String _validate(String name) {
     final clean = name.trim();
-    if (clean.isEmpty || clean.length > kCategoryNameMaxLength) {
+    if (clean.isEmpty || clean.characters.length > kCategoryNameMaxLength) {
       throw ArgumentError.value(name, 'name', 'must be 1-24 characters');
     }
     return clean;

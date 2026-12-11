@@ -52,6 +52,14 @@ void main() {
       expect(ok.name.length, 24);
     });
 
+    test('insert counts length in characters, not UTF-16 units', () async {
+      final r = CategoriesRepository(await openTestDb());
+      final name = '${'x' * 23}😀';
+      expect(name.length, 25);
+      final c = await r.insert(name: name, argb: 1);
+      expect(c.name, name);
+    });
+
     test('update renames and recolors', () async {
       final r = CategoriesRepository(await openTestDb());
       final id = (await r.list()).first.id;
