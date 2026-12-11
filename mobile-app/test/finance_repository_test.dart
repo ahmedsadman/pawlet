@@ -664,6 +664,24 @@ void main() {
     Future<int> txCount(dynamic db) async =>
         (await db.query('transactions')).length as int;
 
+    test('insertManualTransaction counts note length in characters', () async {
+      final db = await openTestDb();
+      final repo = FinanceRepository(db);
+      // 99 ASCII + one emoji: 100 graphemes but 101 UTF-16 code units.
+      final note = '${'a' * 99}\u{1F600}';
+      await repo.insertManualTransaction(
+        amount: '1',
+        type: TxType.expense,
+        date: DateTime(2026, 5, 1),
+        note: note,
+      );
+      final tx = (await repo.transactions(
+        const TxQuery(),
+      )).data.transactions.single;
+      expect(tx.note, note);
+      await db.close();
+    });
+
     test('insertManualTransaction rejects a 101-char note', () async {
       final db = await openTestDb();
       final repo = FinanceRepository(db);
