@@ -5,6 +5,7 @@ import '../models/finance/bank.dart';
 import '../models/finance/bills_page.dart';
 import '../models/finance/bills_query.dart';
 import '../models/finance/category.dart';
+import '../models/finance/category_spend.dart';
 import '../models/finance/summary.dart';
 import '../models/finance/transaction.dart';
 import '../models/finance/trends.dart';
@@ -65,6 +66,12 @@ final categoriesProvider = FutureProvider.autoDispose<List<Category>>((ref) {
   return ref.watch(categoriesRepositoryProvider).list();
 });
 
+final categorySpendingProvider = FutureProvider.autoDispose
+    .family<CachedResult<List<CategorySpend>>, DateRange>((ref, range) {
+      ref.watch(dataRevisionProvider);
+      return ref.watch(financeRepositoryProvider).categorySpending(range);
+    });
+
 final billActionsProvider = Provider<BillActions>(
   (ref) => BillActions(ref.watch(databaseProvider)),
 );
@@ -81,6 +88,7 @@ void refreshAllFinance(WidgetRef ref) {
   ref.invalidate(billsProvider);
   ref.invalidate(billTransactionsProvider);
   ref.invalidate(categoriesProvider);
+  ref.invalidate(categorySpendingProvider);
 }
 
 /// Whether the one-time "long-press a bill" hint is retired. Shared rather

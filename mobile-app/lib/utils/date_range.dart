@@ -66,3 +66,27 @@ DateRange resolveDateRange(DateRangePreset preset, {DateTime? now}) {
       return DateRange(from: DateTime(n.year), to: _endOfDay(n));
   }
 }
+
+bool _covers(DateRange r, DateTime d) =>
+    (r.from == null || !d.isBefore(r.from!)) &&
+    (r.to == null || !d.isAfter(r.to!));
+
+/// [current] if its window contains [oldest]; otherwise the narrowest of
+/// last 7 days / this month / last 3 months / all time that does.
+DateRangePreset coveringPreset(
+  DateRangePreset current,
+  DateTime oldest, {
+  DateTime? now,
+}) {
+  if (_covers(resolveDateRange(current, now: now), oldest)) return current;
+  const candidates = [
+    DateRangePreset.last7Days,
+    DateRangePreset.thisMonth,
+    DateRangePreset.last3Months,
+    DateRangePreset.allTime,
+  ];
+  return candidates.firstWhere(
+    (p) => _covers(resolveDateRange(p, now: now), oldest),
+    orElse: () => DateRangePreset.allTime,
+  );
+}

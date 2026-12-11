@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/data/finance_repository.dart';
 import 'package:pawlet/models/finance/transaction.dart';
@@ -879,5 +880,233 @@ void main() {
         await db.close();
       },
     );
+  });
+
+  group('category spending and new-uncategorized', () {
+    Future<int> catId(dynamic db, String name) async {
+      final rows = await db.query(
+        'categories',
+        where: 'name = ?',
+        whereArgs: [name],
+      );
+      return rows.single['id'] as int;
+    }
+
+    final all = const DateRange();
+
+    test(
+      'categorySpending sums categorized rows in range, sorted desc',
+      () async {
+        final db = await openTestDb();
+        final g = await catId(db, 'Grocery');
+        final h = await catId(db, 'Health');
+        await insertTx(
+          db,
+          messageId: null,
+          amount: '100',
+          type: 'expense',
+          date: DateTime(2026, 5, 1),
+          categoryId: g,
+        );
+        await insertTx(
+          db,
+          messageId: null,
+          amount: '50',
+          type: 'transfer',
+          date: DateTime(2026, 5, 2),
+          categoryId: g,
+        );
+        await insertTx(
+          db,
+          messageId: null,
+          amount: '120',
+          type: 'expense',
+          date: DateTime(2026, 5, 3),
+          categoryId: h,
+        );
+        final out = (await FinanceRepository(db).categorySpending(all)).data;
+        expect(out.map((e) => e.name), ['Grocery', 'Health']);
+        expect(out.map((e) => e.amount), [
+          Decimal.fromInt(150),
+          Decimal.fromInt(120),
+        ]);
+        expect(out.first.categoryId, g);
+        expect(out.first.argb, 0xFFA6DA95);
+        await db.close();
+      },
+    );
+
+    test(
+      'categorySpending ignores uncategorized rows and rows outside range',
+      () async {
+        final db = await openTestDb();
+        final g = await catId(db, 'Grocery');
+        await insertTx(
+          db,
+          messageId: null,
+          amount: '10',
+          type: 'expense',
+          date: DateTime(2026, 5, 1),
+        );
+        await insertTx(
+          db,
+          messageId: null,
+          amount: '20',
+          type: 'expense',
+          date: DateTime(2026, 4, 1),
+          categoryId: g,
+        );
+        await insertTx(
+          db,
+          messageId: null,
+          amount: '30',
+          type: 'expense',
+          date: DateTime(2026, 5, 10),
+          categoryId: g,
+        );
+        final out = (await FinanceRepository(db).categorySpending(
+          DateRange(from: DateTime(2026, 5, 1), to: DateTime(2026, 5, 31)),
+        )).data;
+        expect(out.single.amount, Decimal.fromInt(30));
+        await db.close();
+      },
+    );
+
+    test('categorySpending omits categories with nothing in range', () async {
+      final db = await openTestDb();
+      final g = await catId(db, 'Grocery');
+      await insertTx(
+        db,
+        messageId: null,
+        amount: '20',
+        type: 'expense',
+        date: DateTime(2026, 5, 1),
+        categoryId: g,
+      );
+      final out = (await FinanceRepository(db).categorySpending(
+        DateRange(from: DateTime(2026, 6, 1), to: DateTime(2026, 6, 30)),
+      )).data;
+      expect(out, isEmpty);
+      await db.close();
+    });
+
+    final since = DateTime(2026, 12, 10, 12);
+
+    test(
+      'countNewUncategorized counts SMS expenses created after since',
+      () async {
+        final db = await openTestDb();
+        final m1 = await insertSms(db, sender: 'A', ts: 1);
+        final m2 = await insertSms(db, sender: 'B', ts: 2);
+        final m3 = await insertSms(db, sender: 'C', ts: 3);
+        for (final m in [m1, m2]) {
+          await insertTx(
+            db,
+            messageId: m,
+            amount: '5',
+            type: 'expense',
+            date: DateTime(2026, 12, 10, 13),
+          );
+        }
+        // Created before since: not new.
+        await insertTx(
+          db,
+          messageId: m3,
+          amount: '5',
+          type: 'expense',
+          date: DateTime(2026, 12, 10, 11),
+        );
+        final r = await FinanceRepository(
+          db,
+        ).countNewUncategorized(since: since);
+        expect(r.count, 2);
+        await db.close();
+      },
+    );
+
+    test(
+      'countNewUncategorized ignores manual, categorized and income rows',
+      () async {
+        final db = await openTestDb();
+        final g = await catId(db, 'Grocery');
+        final m1 = await insertSms(db, sender: 'A', ts: 1);
+        final m2 = await insertSms(db, sender: 'B', ts: 2);
+        final d = DateTime(2026, 12, 10, 13);
+        await insertTx(
+          db,
+          messageId: null,
+          amount: '5',
+          type: 'expense',
+          date: d,
+        );
+        await insertTx(
+          db,
+          messageId: m1,
+          amount: '5',
+          type: 'expense',
+          date: d,
+          categoryId: g,
+        );
+        await insertTx(db, messageId: m2, amount: '5', type: 'income', date: d);
+        final r = await FinanceRepository(
+          db,
+        ).countNewUncategorized(since: since);
+        expect(r.count, 0);
+        expect(r.oldest, isNull);
+        await db.close();
+      },
+    );
+
+    test(
+      'countNewUncategorized ignores rows dated before the window',
+      () async {
+        final db = await openTestDb();
+        final m = await insertSms(db, sender: 'A', ts: 1);
+        await insertTx(
+          db,
+          messageId: m,
+          amount: '5',
+          type: 'expense',
+          date: since.subtract(const Duration(days: 10)),
+          createdAt: since.add(const Duration(hours: 1)).millisecondsSinceEpoch,
+        );
+        final r = await FinanceRepository(
+          db,
+        ).countNewUncategorized(since: since);
+        expect(r.count, 0);
+        await db.close();
+      },
+    );
+
+    test('countNewUncategorized reports the oldest date', () async {
+      final db = await openTestDb();
+      final m1 = await insertSms(db, sender: 'A', ts: 1);
+      final m2 = await insertSms(db, sender: 'B', ts: 2);
+      final older = since.subtract(const Duration(days: 2));
+      final newer = since.add(const Duration(hours: 2));
+      final created = since
+          .add(const Duration(hours: 3))
+          .millisecondsSinceEpoch;
+      await insertTx(
+        db,
+        messageId: m1,
+        amount: '5',
+        type: 'expense',
+        date: newer,
+        createdAt: created,
+      );
+      await insertTx(
+        db,
+        messageId: m2,
+        amount: '5',
+        type: 'expense',
+        date: older,
+        createdAt: created,
+      );
+      final r = await FinanceRepository(db).countNewUncategorized(since: since);
+      expect(r.count, 2);
+      expect(r.oldest, older);
+      await db.close();
+    });
   });
 }

@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 import '../models/finance/bank.dart';
 import '../models/finance/bill.dart';
 import '../models/finance/bills_page.dart';
+import '../models/finance/category_spend.dart';
 import '../models/finance/sms_text.dart';
 import '../models/finance/summary.dart';
 import '../models/finance/transaction.dart';
@@ -14,6 +15,11 @@ import '../utils/currency_format.dart';
 import '../utils/date_range.dart';
 import 'banks_repository.dart';
 import 'database.dart';
+
+/// How far back (relative to the last-seen time) a transaction's own date may
+/// be for it to count as "new" in the categorize reminder. Excludes bulk
+/// imports of old history.
+const Duration kNewTxDateWindow = Duration(days: 3);
 
 /// Wraps a finance read.
 class CachedResult<T> {
@@ -75,6 +81,80 @@ class FinanceRepository {
 
   Future<CachedResult<List<Bank>>> banks() async =>
       _ok(await BanksRepository(_db).list());
+
+  // ---- category stats -----------------------------------------------------
+
+  Future<CachedResult<List<CategorySpend>>> categorySpending(
+    DateRange range,
+  ) async {
+    final where = <String>['t.category_id IS NOT NULL'];
+    final args = <Object?>[];
+    if (range.from != null) {
+      where.add('t.date >= ?');
+      args.add(range.from!.millisecondsSinceEpoch);
+    }
+    if (range.to != null) {
+      where.add('t.date <= ?');
+      args.add(range.to!.millisecondsSinceEpoch);
+    }
+    final rows = await _db.rawQuery('''
+      SELECT t.category_id, c.name, c.color, t.normalized_amount
+      FROM ${AppDatabase.transactionsTable} t
+      JOIN ${AppDatabase.categoriesTable} c ON c.id = t.category_id
+      WHERE ${where.join(' AND ')}
+    ''', args);
+    final sums = <int, Decimal>{};
+    final meta = <int, ({String name, int argb})>{};
+    for (final row in rows) {
+      final id = row['category_id'] as int;
+      meta[id] = (name: row['name'] as String, argb: row['color'] as int);
+      sums[id] =
+          (sums[id] ?? Decimal.zero) +
+          Decimal.parse(row['normalized_amount'] as String);
+    }
+    final out =
+        [
+          for (final e in sums.entries)
+            CategorySpend(
+              categoryId: e.key,
+              name: meta[e.key]!.name,
+              argb: meta[e.key]!.argb,
+              amount: e.value,
+            ),
+        ]..sort((a, b) {
+          final byAmount = b.amount.compareTo(a.amount);
+          return byAmount != 0 ? byAmount : a.name.compareTo(b.name);
+        });
+    return _ok(out);
+  }
+
+  /// SMS-derived expenses still without a category that were created after
+  /// [since] and are themselves recent (see [kNewTxDateWindow]). [oldest] is
+  /// the earliest transaction date among them.
+  Future<({int count, DateTime? oldest})> countNewUncategorized({
+    required DateTime since,
+  }) async {
+    final rows = await _db.rawQuery(
+      '''
+      SELECT COUNT(*) c, MIN(date) oldest
+      FROM ${AppDatabase.transactionsTable}
+      WHERE type = 'expense' AND message_id IS NOT NULL
+        AND category_id IS NULL AND created_at > ? AND date > ?
+    ''',
+      [
+        since.millisecondsSinceEpoch,
+        since.subtract(kNewTxDateWindow).millisecondsSinceEpoch,
+      ],
+    );
+    final count = (rows.first['c'] as int?) ?? 0;
+    final oldest = rows.first['oldest'] as int?;
+    return (
+      count: count,
+      oldest: oldest == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(oldest),
+    );
+  }
 
   // ---- transactions -------------------------------------------------------
 
