@@ -14,6 +14,7 @@ import '../models/finance/tx_query.dart';
 import '../services/finance/bill_actions.dart';
 import '../services/home_visit.dart';
 import '../utils/date_range.dart';
+import 'pairing_providers.dart';
 import 'providers.dart';
 
 final banksProvider = FutureProvider.autoDispose<CachedResult<List<Bank>>>((
@@ -79,7 +80,8 @@ final billActionsProvider = Provider<BillActions>(
 
 /// Invalidates every finance provider so a pull-to-refresh (or a bank edit)
 /// reloads all data app-wide. Calling `invalidate` on a family clears all its
-/// instances.
+/// instances. The pairing suggestions are included: their cards show each
+/// row's category, which these edits can change.
 void refreshAllFinance(WidgetRef ref) {
   ref.invalidate(banksProvider);
   ref.invalidate(currencyProvider);
@@ -90,6 +92,7 @@ void refreshAllFinance(WidgetRef ref) {
   ref.invalidate(billTransactionsProvider);
   ref.invalidate(categoriesProvider);
   ref.invalidate(categorySpendingProvider);
+  ref.invalidate(pairingSuggestionsProvider);
 }
 
 /// Whether the one-time "long-press a bill" hint is retired. Shared rather
