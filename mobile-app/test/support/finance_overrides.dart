@@ -50,7 +50,7 @@ List<Override> financeOverrides({
 }) => [
   authControllerProvider.overrideWith(() => FakeAuth(authStatus)),
   homeVisitCheckProvider.overrideWithValue(
-    homeVisitCheck ?? (now) async => homeVisit,
+    homeVisitCheck ?? (now, stillOnScreen) async => homeVisit,
   ),
   overrideBalanceHidden(hidden),
   banksProvider.overrideWith((ref) async => CachedResult(data: banks)),
@@ -78,13 +78,19 @@ List<Override> financeOverrides({
   pairingSuggestionsProvider.overrideWith((ref) async => pairings),
 ];
 
-/// An [AuthController] fixed at a status, changeable with [set].
+/// An [AuthController] fixed at a status, changeable with [set]. A test can
+/// hold a resume's lock decision open through [settled].
 class FakeAuth extends AuthController {
   FakeAuth(this._initial);
   final AuthStatus _initial;
 
+  Future<void> settled = Future.value();
+
   @override
   AuthState build() => AuthState(status: _initial);
+
+  @override
+  Future<void> get resumeSettled => settled;
 
   void set(AuthStatus status) => state = AuthState(status: status);
 }

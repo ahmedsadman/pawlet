@@ -33,6 +33,7 @@ void main() {
       finance: FinanceRepository(db),
       db: db,
       now: now,
+      stillOnScreen: () => true,
     );
     expect(r, isNull);
     expect(s.lastHomeVisitAt, now);
@@ -55,6 +56,7 @@ void main() {
         finance: FinanceRepository(db),
         db: db,
         now: now,
+        stillOnScreen: () => true,
       );
       expect(r?.count, 2);
       expect(r?.oldest, d1);
@@ -75,12 +77,19 @@ void main() {
       date: DateTime(2026, 12, 10, 13),
     );
     final fin = FinanceRepository(db);
-    await recordHomeVisit(settings: s, finance: fin, db: db, now: now);
+    await recordHomeVisit(
+      settings: s,
+      finance: fin,
+      db: db,
+      now: now,
+      stillOnScreen: () => true,
+    );
     final again = await recordHomeVisit(
       settings: s,
       finance: fin,
       db: db,
       now: now.add(const Duration(seconds: 5)),
+      stillOnScreen: () => true,
     );
     expect(again, isNull);
     await db.close();
@@ -103,9 +112,48 @@ void main() {
       finance: FinanceRepository(db),
       db: db,
       now: now,
+      stillOnScreen: () => true,
     );
     expect(r, isNull);
     expect(s.lastHomeVisitAt, t0);
+    await db.close();
+  });
+
+  test('records nothing when Home left the screen during the check', () async {
+    final db = await openTestDb();
+    final s = await settings(lastVisit: t0);
+    final m = await insertSms(db, sender: 'A', ts: 1);
+    await insertTx(
+      db,
+      messageId: m,
+      amount: '5',
+      type: 'expense',
+      date: DateTime(2026, 12, 10, 13),
+    );
+    final r = await recordHomeVisit(
+      settings: s,
+      finance: FinanceRepository(db),
+      db: db,
+      now: now,
+      stillOnScreen: () => false,
+    );
+    expect(r, isNull);
+    expect(s.lastHomeVisitAt, t0);
+    await db.close();
+  });
+
+  test('stores no first visit when Home left the screen', () async {
+    final db = await openTestDb();
+    final s = await settings();
+    final r = await recordHomeVisit(
+      settings: s,
+      finance: FinanceRepository(db),
+      db: db,
+      now: now,
+      stillOnScreen: () => false,
+    );
+    expect(r, isNull);
+    expect(s.lastHomeVisitAt, isNull);
     await db.close();
   });
 }
