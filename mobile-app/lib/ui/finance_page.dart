@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'; // ScrollDirection
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../state/auth_providers.dart';
 import '../state/finance_providers.dart';
 import '../state/providers.dart';
-import '../utils/date_range.dart';
 import 'banks_page.dart';
 import 'widgets/finance/balance_visibility_toggle.dart';
 import 'widgets/finance/credit_card_bills_section.dart';
@@ -33,19 +33,19 @@ class _FinancePageState extends ConsumerState<FinancePage> {
   final _transactionsKey = GlobalKey();
   late final AppLifecycleListener _lifecycle;
 
+  bool _checking = false;
+
   @override
   void initState() {
     super.initState();
+    // On resume the lock may re-engage a moment later; defer a frame and
+    // re-check, and rely on the unlock transition otherwise.
     _lifecycle = AppLifecycleListener(
-      onResume: () {
-        if (ref.read(selectedTabProvider) == kHomeTabIndex) _onHomeVisit();
-      },
-    );
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && ref.read(selectedTabProvider) == kHomeTabIndex) {
+      onResume: () => WidgetsBinding.instance.addPostFrameCallback((_) {
         _onHomeVisit();
-      }
-    });
+      }),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onHomeVisit());
   }
 
   @override
@@ -54,17 +54,28 @@ class _FinancePageState extends ConsumerState<FinancePage> {
     super.dispose();
   }
 
+  /// Home is on screen: unlocked and the Home tab selected.
+  bool get _homeOnScreen =>
+      mounted &&
+      ref.read(authControllerProvider).status == AuthStatus.unlocked &&
+      ref.read(selectedTabProvider) == kHomeTabIndex;
+
   /// Records the visit and, when new uncategorized transactions arrived since
-  /// the last one, nudges the user to categorize them.
+  /// the last one, nudges the user to categorize them. One check at a time.
   Future<void> _onHomeVisit() async {
+    if (_checking || !_homeOnScreen) return;
+    _checking = true;
     final ({int count, DateTime? oldest})? result;
     try {
       result = await ref.read(homeVisitCheckProvider)(DateTime.now());
-    } catch (_) {
-      return; // A reminder is never worth an error.
+    } catch (e) {
+      debugPrint('Home visit check failed: $e');
+      return;
+    } finally {
+      _checking = false;
     }
     if (!mounted || result == null) return;
-    final oldest = result.oldest;
+    final oldest = result.oldest ?? DateTime.now();
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
@@ -80,18 +91,9 @@ class _FinancePageState extends ConsumerState<FinancePage> {
     );
   }
 
-  void _showTransactions(DateTime? oldest) {
+  void _showTransactions(DateTime oldest) {
     if (!mounted) return;
-    if (oldest != null) {
-      final current = DateRangePreset.fromKey(
-        ref.read(settingsRepositoryProvider).txRange,
-        fallback: DateRangePreset.thisMonth,
-      );
-      final target = coveringPreset(current, oldest);
-      if (target != current) {
-        ref.read(txRangeRequestProvider.notifier).request(target);
-      }
-    }
+    ref.read(txRangeRequestProvider.notifier).request(oldest);
     final target = _transactionsKey.currentContext;
     if (target != null) {
       Scrollable.ensureVisible(
@@ -171,6 +173,12 @@ class _FinancePageState extends ConsumerState<FinancePage> {
     final theme = Theme.of(context);
     ref.listen(selectedTabProvider, (_, tab) {
       if (tab == kHomeTabIndex) _onHomeVisit();
+    });
+    ref.listen(authControllerProvider, (prev, next) {
+      if (next.status == AuthStatus.unlocked &&
+          prev?.status != AuthStatus.unlocked) {
+        _onHomeVisit();
+      }
     });
 
     return Scaffold(

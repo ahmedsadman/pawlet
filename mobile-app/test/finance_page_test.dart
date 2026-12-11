@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/models/finance/bank.dart';
+import 'package:pawlet/state/auth_providers.dart';
 import 'package:pawlet/state/providers.dart';
 import 'package:pawlet/utils/date_range.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
@@ -203,4 +206,129 @@ void main() {
       expect(prefs.getString('tx_range'), DateRangePreset.last3Months.key);
     },
   );
+
+  group('visit triggers', () {
+    late SharedPreferences prefs;
+    late int checks;
+    late Completer<({int count, DateTime? oldest})?>? gate;
+
+    Future<void> pumpVisit(
+      WidgetTester tester, {
+      AuthStatus auth = AuthStatus.unlocked,
+      Completer<({int count, DateTime? oldest})?>? completer,
+    }) async {
+      prefs = await prefsWith({});
+      checks = 0;
+      gate = completer;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ...financeOverrides(
+              authStatus: auth,
+              homeVisitCheck: (now) async {
+                checks++;
+                if (gate != null) return gate!.future;
+                return (count: 1, oldest: DateTime.now());
+              },
+            ),
+            sharedPreferencesProvider.overrideWithValue(prefs),
+          ],
+          child: MaterialApp(theme: AppTheme.theme, home: const FinancePage()),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    ProviderContainer container(WidgetTester tester) =>
+        ProviderScope.containerOf(tester.element(find.byType(FinancePage)));
+
+    testWidgets('locked: no check and no snackbar, then unlock triggers once', (
+      tester,
+    ) async {
+      await pumpVisit(tester, auth: AuthStatus.locked);
+      expect(checks, 0);
+      expect(find.byType(SnackBar), findsNothing);
+
+      (container(tester).read(authControllerProvider.notifier) as FakeAuth).set(
+        AuthStatus.unlocked,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(checks, 1);
+      expect(find.text('Categorize'), findsOneWidget);
+    });
+
+    testWidgets('switching to Home triggers; other tabs do not', (
+      tester,
+    ) async {
+      await pumpVisit(tester);
+      expect(checks, 1);
+
+      final tab = container(tester).read(selectedTabProvider.notifier);
+      tab.select(kStatsTabIndex);
+      await tester.pump();
+      expect(checks, 1);
+
+      tab.select(kHomeTabIndex);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(checks, 2);
+    });
+
+    testWidgets('does not check while another tab is selected', (tester) async {
+      prefs = await prefsWith({});
+      checks = 0;
+      final c = ProviderContainer(
+        overrides: [
+          ...financeOverrides(
+            homeVisitCheck: (now) async {
+              checks++;
+              return null;
+            },
+          ),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+        ],
+      );
+      addTearDown(c.dispose);
+      c.read(selectedTabProvider.notifier).select(kStatsTabIndex);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: c,
+          child: MaterialApp(theme: AppTheme.theme, home: const FinancePage()),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(checks, 0);
+    });
+
+    testWidgets('overlapping triggers run a single check', (tester) async {
+      final completer = Completer<({int count, DateTime? oldest})?>();
+      await pumpVisit(tester, completer: completer);
+      expect(checks, 1);
+
+      final c = container(tester);
+      c.read(selectedTabProvider.notifier).select(kStatsTabIndex);
+      c.read(selectedTabProvider.notifier).select(kHomeTabIndex);
+      await tester.pump();
+      expect(checks, 1);
+
+      completer.complete((count: 1, oldest: DateTime.now()));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Categorize'), findsOneWidget);
+    });
+  });
+
+  testWidgets('Categorize drops a type filter that hides expenses', (
+    tester,
+  ) async {
+    final prefs = await prefsWith({'tx_types': 'income'});
+    await pumpHome(tester, prefs, (count: 1, oldest: DateTime.now()));
+    await tester.tap(find.text('Categorize'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(prefs.getString('tx_types') ?? '', '');
+  });
 }
