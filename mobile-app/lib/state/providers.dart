@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../config/build_config.dart';
 import '../data/banks_repository.dart';
+import '../data/categories_repository.dart';
 import '../data/delivery_health_store.dart';
 import '../data/finance_repository.dart';
 import '../data/secure_store.dart';
@@ -46,6 +47,10 @@ final appUpdateServiceProvider = Provider<AppUpdateService>(
 
 final banksRepositoryProvider = Provider<BanksRepository>(
   (ref) => BanksRepository(ref.watch(databaseProvider)),
+);
+
+final categoriesRepositoryProvider = Provider<CategoriesRepository>(
+  (ref) => CategoriesRepository(ref.watch(databaseProvider)),
 );
 
 final financeRepositoryProvider = Provider<FinanceRepository>(
