@@ -10,7 +10,7 @@ import '../theme/catppuccin_theme.dart';
 import 'widgets/confirm_dialog.dart';
 
 /// Bank management: list, add, edit and delete the accounts whose SMS Pawlet
-/// watches. Built from the same components/theme as the Finance tab.
+/// watches. Built from the same components/theme as the Home tab.
 class BanksPage extends ConsumerWidget {
   const BanksPage({super.key});
 

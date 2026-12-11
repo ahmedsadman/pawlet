@@ -44,6 +44,11 @@ class _StatsPageState extends ConsumerState<StatsPage> {
     );
     final currency = ref.watch(currencyProvider).value?.data ?? '';
     final data = spending.value?.data;
+    // A refresh can drop the selected category; then nothing is selected.
+    final selectedId =
+        data != null && data.any((c) => c.categoryId == _selectedId)
+        ? _selectedId
+        : null;
 
     return Scaffold(
       appBar: AppBar(
@@ -93,7 +98,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                       const SizedBox(height: 12),
                       SpendingDonut(
                         data: data,
-                        selectedId: _selectedId,
+                        selectedId: selectedId,
                         currency: currency,
                         onSelect: (id) => setState(() => _selectedId = id),
                       ),
@@ -121,7 +126,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
               ),
               CategorySpendList(
                 data: data,
-                selectedId: _selectedId,
+                selectedId: selectedId,
                 currency: currency,
                 onSelect: (id) => setState(() => _selectedId = id),
               ),

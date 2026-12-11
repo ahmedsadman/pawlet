@@ -13,7 +13,7 @@ import 'widgets/finance/transaction_entry_sheet.dart';
 import 'widgets/finance/transactions_section.dart';
 import 'widgets/finance/trends_card.dart';
 
-/// The Finance tab: balances, credit-card bills, stats, summary graph and
+/// The Home tab: balances, credit-card bills, stats, summary graph and
 /// transactions. Read-only and served entirely from the local database.
 /// When no banks exist yet, the Total Balance card shows an Add Bank CTA.
 /// Total Balance and Trends amounts stay masked until the user taps the
