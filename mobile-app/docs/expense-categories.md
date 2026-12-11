@@ -49,8 +49,11 @@ Manual entries show a pencil icon on Home. Their title is the note, else the cat
 - When the app is unlocked and Home is on screen (launch, switching to Home, unlock, resume),
   Pawlet counts SMS expenses that arrived since the last Home visit and are still uncategorized.
   If there are any, a snackbar offers **Categorize**, which scrolls to the transactions list,
-  widens the date range if needed and clears a type filter that hides expenses. First launch after
-  an update only records the visit. Manual entries never trigger it.
+  widens the date range if needed and clears a type filter that hides expenses. On resume the
+  check first waits for the re-lock decision, and nothing is recorded if Home leaves the screen
+  mid-check. While the "What's new" dialog is pending nothing is recorded or shown; once it
+  closes the check runs again and, with no earlier visit stored, only records this one. Manual
+  entries never trigger it.
 - Upgrading users see a one-time "What's new" dialog (`lib/ui/feature_popup.dart`), flagged by the
   database upgrade. Fresh installs never see it.
 

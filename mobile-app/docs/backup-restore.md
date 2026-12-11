@@ -62,7 +62,7 @@ Included:
   the backup contains it. An older backup without it leaves the current categories untouched
   (deliberately not wiped, otherwise the user would end up with none). See
   [Expense categories](expense-categories.md).
-- User settings (the finance-view preferences, including the Stats range and the manual-transfer switch).
+- User settings (the Home and Stats view preferences, including the Stats range and the manual-transfer switch).
 
 Deliberately excluded:
 
