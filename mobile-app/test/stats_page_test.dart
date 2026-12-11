@@ -1,0 +1,148 @@
+import 'package:decimal/decimal.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pawlet/app.dart';
+import 'package:pawlet/data/finance_repository.dart';
+import 'package:pawlet/data/settings_repository.dart';
+import 'package:pawlet/models/finance/category_spend.dart';
+import 'package:pawlet/state/finance_providers.dart';
+import 'package:pawlet/state/providers.dart';
+import 'package:pawlet/theme/catppuccin_theme.dart';
+import 'package:pawlet/ui/stats_page.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+CategorySpend _spend(int id, String name, int argb, String amount) =>
+    CategorySpend(
+      categoryId: id,
+      name: name,
+      argb: argb,
+      amount: Decimal.parse(amount),
+    );
+
+final _data = [
+  _spend(1, 'Food', 0xFFE53935, '750'),
+  _spend(2, 'Transport', 0xFF1E88E5, '250'),
+];
+
+Future<SharedPreferences> _pump(
+  WidgetTester tester, {
+  List<CategorySpend>? data,
+  Map<String, Object> prefs = const {},
+}) async {
+  SharedPreferences.setMockInitialValues(prefs);
+  final sp = await SharedPreferences.getInstance();
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        settingsRepositoryProvider.overrideWithValue(SettingsRepository(sp)),
+        currencyProvider.overrideWith(
+          (ref) async => const CachedResult(data: 'BDT'),
+        ),
+        categorySpendingProvider.overrideWith(
+          (ref, range) async => CachedResult(data: data ?? _data),
+        ),
+      ],
+      child: MaterialApp(theme: AppTheme.theme, home: const StatsPage()),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return sp;
+}
+
+void main() {
+  testWidgets('shows title, total, explanation outside the card, sorted list', (
+    tester,
+  ) async {
+    await _pump(tester);
+
+    expect(find.text('Spending Behavior'), findsOneWidget);
+    expect(find.text('1,000.00 BDT'), findsOneWidget);
+    expect(find.text('categorized spending'), findsOneWidget);
+    expect(find.textContaining('Only categorized'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(Card),
+        matching: find.textContaining('Only categorized'),
+      ),
+      findsNothing,
+    );
+    expect(find.text('75%'), findsOneWidget);
+    expect(find.text('25%'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Food')).dy,
+      lessThan(tester.getTopLeft(find.text('Transport')).dy),
+    );
+  });
+
+  testWidgets('tapping a row selects it; tapping again deselects', (
+    tester,
+  ) async {
+    await _pump(tester);
+
+    await tester.tap(find.text('Transport'));
+    await tester.pump();
+    // Name now also appears in the donut center, in its color.
+    expect(find.text('Transport'), findsNWidgets(2));
+    expect(find.text('25.0%'), findsOneWidget);
+    expect(find.text('250.00 BDT'), findsNWidgets(2));
+    expect(find.text('categorized spending'), findsNothing);
+    final center = tester.widgetList<Text>(find.text('Transport')).first;
+    expect(center.style?.color, const Color(0xFF1E88E5));
+
+    await tester.tap(find.text('Transport').last);
+    await tester.pump();
+    expect(find.text('Transport'), findsOneWidget);
+    expect(find.text('categorized spending'), findsOneWidget);
+  });
+
+  testWidgets('empty data shows Nothing yet and the empty explanation', (
+    tester,
+  ) async {
+    await _pump(tester, data: const []);
+
+    expect(find.text('Nothing yet'), findsOneWidget);
+    expect(find.text('No categorized expenses in this range'), findsOneWidget);
+    expect(
+      find.textContaining('Long-press an expense on Home'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('cash withdrawals'), findsNothing);
+  });
+
+  testWidgets('range selection persists to stats_range, not tx_range', (
+    tester,
+  ) async {
+    final sp = await _pump(tester, prefs: {'tx_range': 'last_7_days'});
+
+    await tester.tap(find.text('This month'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Last 3 months'));
+    await tester.pumpAndSettle();
+
+    expect(sp.getString('stats_range'), 'last_3_months');
+    expect(sp.getString('tx_range'), 'last_7_days');
+  });
+
+  testWidgets('app shows Home, Stats, Messages, Settings tabs', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: RootShell.withPages(const [
+            Text('p0'),
+            Text('p1'),
+            Text('p2'),
+            Text('p3'),
+          ]),
+        ),
+      ),
+    );
+
+    for (final label in ['Home', 'Stats', 'Messages', 'Settings']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text('Finance'), findsNothing);
+    expect(kStatsTabIndex, 1);
+    expect(kMessagesTabIndex, 2);
+  });
+}

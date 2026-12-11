@@ -21,6 +21,7 @@ import 'ui/privacy/sms_access_flow.dart';
 import 'ui/security/lock_screen.dart';
 import 'ui/security/setup_pin_screen.dart';
 import 'ui/settings_page.dart';
+import 'ui/stats_page.dart';
 
 class PawletApp extends StatelessWidget {
   const PawletApp({super.key});
@@ -98,7 +99,7 @@ class _AuthSplash extends StatelessWidget {
   }
 }
 
-/// Persistent bottom-nav shell. Tabs are ordered Finance, Messages, Settings.
+/// Persistent bottom-nav shell. Tabs are ordered Home, Stats, Messages, Settings.
 /// Requests permissions, starts the SMS listener, and runs the processing queue
 /// when the app returns to the foreground.
 ///
@@ -118,7 +119,12 @@ class RootShell extends ConsumerStatefulWidget {
 
 class _RootShellState extends ConsumerState<RootShell>
     with WidgetsBindingObserver {
-  static const _defaultPages = [FinancePage(), MessagesPage(), SettingsPage()];
+  static const _defaultPages = [
+    FinancePage(),
+    StatsPage(),
+    MessagesPage(),
+    SettingsPage(),
+  ];
 
   /// How long the first-run offer waits at the lock screen before giving up.
   /// Settings → Data still has the action, so nothing is lost by bailing.
@@ -395,9 +401,14 @@ class _RootShellState extends ConsumerState<RootShell>
             ref.read(selectedTabProvider.notifier).select(i),
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            selectedIcon: Icon(Icons.account_balance_wallet),
-            label: 'Finance',
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.donut_large_outlined),
+            selectedIcon: Icon(Icons.donut_large),
+            label: 'Stats',
           ),
           NavigationDestination(
             icon: Icon(Icons.sms_outlined),

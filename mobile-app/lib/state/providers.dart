@@ -221,9 +221,10 @@ final missedSmsDetectorProvider = Provider<MissedSmsDetector>(
   ),
 );
 
-/// Bottom-navigation index of the Messages tab (tabs: Finance, Messages,
-/// Settings).
-const int kMessagesTabIndex = 1;
+/// Bottom-navigation indices (tabs: Home, Stats, Messages, Settings).
+const int kHomeTabIndex = 0;
+const int kStatsTabIndex = 1;
+const int kMessagesTabIndex = 2;
 
 /// The selected bottom-nav tab, held in a provider so any page can switch tabs.
 class SelectedTab extends Notifier<int> {
