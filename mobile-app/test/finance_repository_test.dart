@@ -660,11 +660,14 @@ void main() {
       await db.close();
     });
 
+    Future<int> txCount(dynamic db) async =>
+        (await db.query('transactions')).length as int;
+
     test('insertManualTransaction rejects a 101-char note', () async {
       final db = await openTestDb();
       final repo = FinanceRepository(db);
-      expect(
-        () => repo.insertManualTransaction(
+      await expectLater(
+        repo.insertManualTransaction(
           amount: '1',
           type: TxType.expense,
           date: DateTime(2026, 5, 1),
@@ -672,21 +675,24 @@ void main() {
         ),
         throwsArgumentError,
       );
+      expect(await txCount(db), 0);
       await db.close();
     });
 
     test('insertManualTransaction rejects a category on income', () async {
       final db = await openTestDb();
       final repo = FinanceRepository(db);
-      expect(
-        () async => repo.insertManualTransaction(
+      final cat = await grocery(db);
+      await expectLater(
+        repo.insertManualTransaction(
           amount: '1',
           type: TxType.income,
           date: DateTime(2026, 5, 1),
-          categoryId: await grocery(db),
+          categoryId: cat,
         ),
         throwsArgumentError,
       );
+      expect(await txCount(db), 0);
       await db.close();
     });
 
@@ -837,6 +843,39 @@ void main() {
         )).single;
         expect(row['category_id'], cat);
         expect(row['type'], 'transfer');
+        await db.close();
+      },
+    );
+
+    test(
+      'updateTransaction clears category when a bank-less row becomes income',
+      () async {
+        final db = await openTestDb();
+        final cat =
+            (await db.query(
+                  'categories',
+                  where: "name = 'Grocery'",
+                )).single['id']
+                as int;
+        final repo = FinanceRepository(db);
+        final id = await repo.insertManualTransaction(
+          amount: '5',
+          type: TxType.expense,
+          date: DateTime(2026, 5, 1),
+          categoryId: cat,
+        );
+        await repo.updateTransaction(
+          id,
+          amount: '5',
+          type: TxType.income,
+          categoryId: cat,
+        );
+        final row = (await db.query(
+          'transactions',
+          where: 'id = ?',
+          whereArgs: [id],
+        )).single;
+        expect(row['category_id'], isNull);
         await db.close();
       },
     );
