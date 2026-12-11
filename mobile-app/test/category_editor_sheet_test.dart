@@ -1,0 +1,176 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pawlet/data/categories_repository.dart';
+import 'package:pawlet/models/finance/category.dart';
+import 'package:pawlet/state/providers.dart';
+import 'package:pawlet/theme/catppuccin_theme.dart';
+import 'package:pawlet/ui/widgets/categories/category_editor_sheet.dart';
+import 'package:pawlet/ui/widgets/categories/color_picker_dialog.dart';
+
+class _FakeRepo implements CategoriesRepository {
+  _FakeRepo({this.duplicate = false});
+
+  final bool duplicate;
+  final inserted = <(String, int)>[];
+  final updated = <(int, String, int)>[];
+
+  @override
+  Future<int> suggestColor() async => 0xFFA6DA95;
+
+  @override
+  Future<Category> insert({required String name, required int argb}) async {
+    if (duplicate) throw const DuplicateCategoryNameException();
+    inserted.add((name, argb));
+    return Category(id: 7, name: name, argb: argb, sortOrder: 0);
+  }
+
+  @override
+  Future<void> update(int id, {required String name, required int argb}) async {
+    updated.add((id, name, argb));
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Widget _host(
+  _FakeRepo repo,
+  void Function(Category?) onResult, {
+  Category? existing,
+}) {
+  return ProviderScope(
+    overrides: [categoriesRepositoryProvider.overrideWithValue(repo)],
+    child: MaterialApp(
+      theme: AppTheme.theme,
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => onResult(
+              await showCategoryEditorSheet(context, existing: existing),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Future<void> _open(WidgetTester tester) async {
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('new category is prefilled with suggested color and saves '
+      'trimmed name', (tester) async {
+    final repo = _FakeRepo();
+    Category? result;
+    var done = false;
+    await tester.pumpWidget(
+      _host(repo, (c) {
+        result = c;
+        done = true;
+      }),
+    );
+    await _open(tester);
+
+    final selected = find.byKey(const ValueKey('swatch-selected-A6DA95'));
+    expect(selected, findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '  Pets ');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(repo.inserted, [('Pets', 0xFFA6DA95)]);
+    expect(done, isTrue);
+    expect(result?.name, 'Pets');
+    expect(find.text('Save'), findsNothing);
+  });
+
+  testWidgets('duplicate name shows inline error and stays open', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_host(_FakeRepo(duplicate: true), (_) {}));
+    await _open(tester);
+    await tester.enterText(find.byType(TextField), 'Grocery');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('A category with this name already exists'),
+      findsOneWidget,
+    );
+    expect(find.text('Save'), findsOneWidget);
+  });
+
+  testWidgets('empty name shows Enter a name', (tester) async {
+    final repo = _FakeRepo();
+    await tester.pumpWidget(_host(repo, (_) {}));
+    await _open(tester);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a name'), findsOneWidget);
+    expect(repo.inserted, isEmpty);
+  });
+
+  testWidgets('editing updates the existing category', (tester) async {
+    final repo = _FakeRepo();
+    Category? result;
+    const existing = Category(
+      id: 3,
+      name: 'Health',
+      argb: 0xFF8BD5CA,
+      sortOrder: 4,
+    );
+    await tester.pumpWidget(_host(repo, (c) => result = c, existing: existing));
+    await _open(tester);
+    await tester.enterText(find.byType(TextField), 'Wellness');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(repo.updated, [(3, 'Wellness', 0xFF8BD5CA)]);
+    expect(result?.name, 'Wellness');
+    expect(result?.id, 3);
+  });
+
+  testWidgets('color picker disables Use color for invalid hex and returns '
+      'the typed color for valid hex', (tester) async {
+    int? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.theme,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => result = await showCategoryColorPicker(
+                context,
+                initialArgb: 0xFFA6DA95,
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    FilledButton useColor() => tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Use color'),
+    );
+    expect(useColor().onPressed, isNotNull);
+
+    final field = find.byType(TextField);
+    await tester.enterText(field, 'zz');
+    await tester.pump();
+    expect(find.text('Enter 6 hex digits, e.g. A6DA95'), findsOneWidget);
+    expect(useColor().onPressed, isNull);
+
+    await tester.enterText(field, 'eed49f');
+    await tester.pump();
+    expect(find.text('Enter 6 hex digits, e.g. A6DA95'), findsNothing);
+    await tester.tap(find.text('Use color'));
+    await tester.pumpAndSettle();
+    expect(result, 0xFFEED49F);
+  });
+}
