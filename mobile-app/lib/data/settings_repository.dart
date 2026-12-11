@@ -27,11 +27,34 @@ class SettingsRepository {
   static const _kAttestationIneligible = 'attestation_ineligible';
   static const _kAttestationIneligibleSince = 'attestation_ineligible_since';
   static const _kLastSeenBuild = 'last_seen_build';
+  static const _kStatsRange = 'stats_range';
+  static const _kManualTransferDefault = 'manual_transfer_default';
+  static const _kLastHomeVisitAt = 'last_home_visit_at';
   static const _kUpdatePromptSnoozedUntil = 'update_prompt_snoozed_until';
 
   String? get summaryRange => _prefs.getString(_kSummaryRange);
   Future<void> setSummaryRange(String key) =>
       _prefs.setString(_kSummaryRange, key);
+
+  String? get statsRange => _prefs.getString(_kStatsRange);
+  Future<void> setStatsRange(String key) => _prefs.setString(_kStatsRange, key);
+
+  /// Whether the manual-entry sheet opens on the transfer type.
+  bool get manualTransferDefault =>
+      _prefs.getBool(_kManualTransferDefault) ?? false;
+  Future<void> setManualTransferDefault(bool value) =>
+      _prefs.setBool(_kManualTransferDefault, value);
+
+  /// When Home was last opened, used to flag new uncategorized transactions.
+  ///
+  /// Deliberately outside Backup & Restore: it is per-install state.
+  DateTime? get lastHomeVisitAt {
+    final ms = _prefs.getInt(_kLastHomeVisitAt);
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  Future<void> setLastHomeVisitAt(DateTime at) =>
+      _prefs.setInt(_kLastHomeVisitAt, at.millisecondsSinceEpoch);
 
   String? get txRange => _prefs.getString(_kTxRange);
   Future<void> setTxRange(String key) => _prefs.setString(_kTxRange, key);
@@ -168,12 +191,14 @@ class SettingsRepository {
     _kTxRange,
     _kTxTypes,
     _kTxSort,
+    _kStatsRange,
   ];
   static const List<String> _backupBoolKeys = [
     _kTxTypeHintSeen,
     _kHistoryHintSeen,
     _kBillActionsHintSeen,
     _kLlmEnabled,
+    _kManualTransferDefault,
   ];
 
   /// Snapshot of user settings for a backup (only keys that are actually set).

@@ -15,8 +15,8 @@ class BackupFormatException implements Exception {
 
 /// Serializes all local data to a single JSON document and restores it.
 ///
-/// Scope: the four core SQLite tables, the optional pairing rejections, plus
-/// user settings. Secrets (PIN, API key) live in SecureStore and are
+/// Scope: the four core SQLite tables, the optional pairing rejections, the
+/// expense categories, plus user settings. Secrets (PIN, API key) live in SecureStore and are
 /// deliberately excluded. Restore is replace-all: existing rows are wiped and
 /// the backup's rows are re-inserted with their original ids (so
 /// `transactions`/`bills` references stay intact), inside one DB transaction.
@@ -46,11 +46,16 @@ class BackupService {
     AppDatabase.pairingRejectionsTable,
   ];
 
+  /// Always exported, but on restore replaced only when the backup contains
+  /// the key; an older backup leaves the current rows untouched. Transactions
+  /// whose category is missing afterwards are reset to uncategorized.
+  static const List<String> _preservedTables = [AppDatabase.categoriesTable];
+
   /// Builds the backup JSON string. [nowMs] is injectable for deterministic
   /// tests; production passes null and the current time is stamped.
   Future<String> exportJson({int? nowMs}) async {
     final database = <String, Object?>{};
-    for (final table in [..._tables, ..._optionalTables]) {
+    for (final table in [..._tables, ..._optionalTables, ..._preservedTables]) {
       database[table] = await _db.query(table);
     }
     return jsonEncode({
@@ -114,11 +119,28 @@ class BackupService {
       ];
     }
 
+    for (final table in _preservedTables) {
+      final raw = db[table];
+      if (raw == null) continue;
+      if (raw is! List) {
+        throw BackupFormatException('Backup table "$table" is invalid.');
+      }
+      tableRows[table] = [
+        for (final row in raw) (row as Map).cast<String, Object?>(),
+      ];
+    }
+
     await _db.transaction((txn) async {
       final batch = txn.batch();
-      for (final table in [..._tables, ..._optionalTables]) {
+      for (final table in [
+        ..._tables,
+        ..._optionalTables,
+        ..._preservedTables,
+      ]) {
+        final rows = tableRows[table];
+        if (rows == null) continue; // preserved table absent from the backup
         batch.delete(table);
-        for (final row in tableRows[table]!) {
+        for (final row in rows) {
           batch.insert(
             table,
             row,
@@ -127,6 +149,11 @@ class BackupService {
         }
       }
       await batch.commit(noResult: true);
+      await txn.rawUpdate(
+        'UPDATE ${AppDatabase.transactionsTable} SET category_id = NULL '
+        'WHERE category_id IS NOT NULL AND category_id NOT IN '
+        '(SELECT id FROM ${AppDatabase.categoriesTable})',
+      );
     });
 
     final settings = root['settings'];

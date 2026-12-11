@@ -238,4 +238,42 @@ void main() {
     final r = await repo({'bill_actions_hint_seen': true});
     expect(r.exportAll()['bill_actions_hint_seen'], true);
   });
+
+  group('stats and manual-entry prefs', () {
+    test('statsRange round-trips', () async {
+      final r = await repo();
+      expect(r.statsRange, isNull);
+      await r.setStatsRange('last_30_days');
+      expect(r.statsRange, 'last_30_days');
+    });
+
+    test('manualTransferDefault defaults false and round-trips', () async {
+      final r = await repo();
+      expect(r.manualTransferDefault, isFalse);
+      await r.setManualTransferDefault(true);
+      expect(r.manualTransferDefault, isTrue);
+    });
+
+    test('lastHomeVisitAt round-trips as int ms', () async {
+      final r = await repo();
+      expect(r.lastHomeVisitAt, isNull);
+      final at = DateTime.fromMillisecondsSinceEpoch(1234567890);
+      await r.setLastHomeVisitAt(at);
+      expect(r.lastHomeVisitAt, at);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getInt('last_home_visit_at'), 1234567890);
+    });
+
+    test('exportAll includes stats_range and manual_transfer_default but not '
+        'last_home_visit_at', () async {
+      final r = await repo();
+      await r.setStatsRange('this_month');
+      await r.setManualTransferDefault(true);
+      await r.setLastHomeVisitAt(DateTime.now());
+      final snap = r.exportAll();
+      expect(snap['stats_range'], 'this_month');
+      expect(snap['manual_transfer_default'], true);
+      expect(snap.containsKey('last_home_visit_at'), isFalse);
+    });
+  });
 }
