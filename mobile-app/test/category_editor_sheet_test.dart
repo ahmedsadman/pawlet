@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_colorpicker/flutter_colorpicker.dart'
+    show ColorPickerArea;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/data/categories_repository.dart';
@@ -183,6 +185,35 @@ void main() {
     await tester.tap(find.text('Use color'));
     await tester.pumpAndSettle();
     expect(result, 0xFFEED49F);
+  });
+
+  testWidgets('color picker area fills the dialog width', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.theme,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  showCategoryColorPicker(context, initialArgb: 0xFFA6DA95),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    // The saturation/value gradient is a CustomPaint inside the area; with no
+    // width it paints nothing and the area shows as an empty dark box.
+    final paint = find.descendant(
+      of: find.byType(ColorPickerArea),
+      matching: find.byType(CustomPaint),
+    );
+    final size = tester.getSize(paint.first);
+    expect(size.width, greaterThan(200));
+    expect(size.height, 180);
   });
 
   testWidgets('unexpected save error shows snackbar and re-enables Save', (
