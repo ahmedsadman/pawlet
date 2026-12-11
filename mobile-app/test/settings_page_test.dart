@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/data/finance_repository.dart';
 import 'package:pawlet/models/finance/bank.dart';
+import 'package:pawlet/models/finance/category.dart';
 import 'package:pawlet/services/app_update_service.dart';
 import 'package:pawlet/services/llm/llm_mode.dart';
 import 'package:pawlet/services/privacy_policy.dart';
@@ -121,7 +122,7 @@ void main() {
     await tester.pump();
 
     await tester.dragUntilVisible(
-      find.text('Privacy'),
+      find.text('Use LLM for unknown messages'),
       find.byType(ListView),
       const Offset(0, -200),
     );
@@ -318,6 +319,32 @@ void main() {
     expect(find.widgetWithText(AppBar, 'Banks & Cards'), findsOneWidget);
     expect(find.text('No banks yet'), findsOneWidget);
   });
+
+  testWidgets(
+    'shows Expense Categories after Manage Banks & Cards and opens the page',
+    (tester) async {
+      final (widget, _) = await _app([
+        categoriesProvider.overrideWith((ref) async => const <Category>[]),
+      ]);
+      await tester.pumpWidget(widget);
+      await tester.pump();
+
+      expect(
+        tester.getTopLeft(find.text('Expense Categories')).dy,
+        greaterThan(tester.getTopLeft(find.text('Manage Banks & Cards')).dy),
+      );
+      expect(
+        find.text('Add, edit or remove categories and colors'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Expense Categories'));
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(AppBar, 'Expense Categories'), findsOneWidget);
+      expect(find.text('Add category'), findsOneWidget);
+    },
+  );
 
   testWidgets('Backup & Restore navigates to the backup page', (tester) async {
     final (widget, _) = await _app(const []);

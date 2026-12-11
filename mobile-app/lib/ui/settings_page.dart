@@ -14,6 +14,7 @@ import 'bulk_import_flow.dart';
 import 'privacy/sms_access_flow.dart';
 import 'security/change_pin_screen.dart';
 import 'settings/byok_section.dart';
+import 'settings/expense_categories_page.dart';
 import 'settings/llm_opt_out_tile.dart';
 
 /// Settings tab: bank management, background-delivery help, security, and
@@ -129,6 +130,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             onTap: () => Navigator.of(
               context,
             ).push(MaterialPageRoute(builder: (_) => const BanksPage())),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.sell_outlined),
+            title: const Text('Expense Categories'),
+            subtitle: const Text('Add, edit or remove categories and colors'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ExpenseCategoriesPage()),
+            ),
           ),
           const Divider(height: 32),
           Text('Data', style: theme.textTheme.titleMedium),
