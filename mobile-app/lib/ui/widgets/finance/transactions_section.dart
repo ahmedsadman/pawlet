@@ -406,8 +406,11 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
     }
     // Only persist a category that is categorizable for the chosen type. If the
     // list is loaded and lacks the id it was deleted elsewhere, so drop it; if
-    // the list is unavailable (loading/error) pass the selection through.
-    final categories = ref.read(categoriesProvider).value;
+    // the list is unavailable (loading, reloading or error) pass the selection
+    // through. A reload still holds the previous list, which lacks a category
+    // just created with "+ New".
+    final async = ref.read(categoriesProvider);
+    final categories = async.isLoading || async.hasError ? null : async.value;
     final stale =
         categories != null && !categories.any((c) => c.id == _categoryId);
     final categoryId = _categorizable && !stale ? _categoryId : null;
