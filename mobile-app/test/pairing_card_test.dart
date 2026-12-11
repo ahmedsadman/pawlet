@@ -48,6 +48,36 @@ void main() {
     expect(find.text('1 more transaction also matches'), findsOneWidget);
   });
 
+  testWidgets(
+    'shows a category pill on a categorized leg and the removal note',
+    (tester) async {
+      final base = transferSuggestion(1, 2);
+      await _pump(
+        tester,
+        PairingSuggestion(
+          kind: base.kind,
+          from: pairingLeg(
+            1,
+            categoryName: 'Grocery',
+            categoryArgb: 0xFF40A02B,
+          ),
+          to: base.to,
+        ),
+      );
+
+      expect(find.text('Grocery'), findsOneWidget);
+      expect(find.text('Pairing removes the category.'), findsOneWidget);
+    },
+  );
+
+  testWidgets('no removal note when neither leg is categorized', (
+    tester,
+  ) async {
+    await _pump(tester, transferSuggestion(1, 2));
+
+    expect(find.text('Pairing removes the category.'), findsNothing);
+  });
+
   testWidgets('a card-payment card names the card', (tester) async {
     await _pump(tester, cardSuggestion(1, 2));
 

@@ -43,10 +43,12 @@ class PairingSuggester {
       SELECT t.id, t.message_id, t.bank_id, t.normalized_amount,
              t.normalized_currency, t.type, t.date,
              b.name AS bank_name, b.account_type, b.card_digits,
-             s.sender AS message_sender, s.content AS message_content
+             s.sender AS message_sender, s.content AS message_content,
+             c.name AS category_name, c.color AS category_color
       FROM ${AppDatabase.transactionsTable} t
       JOIN ${AppDatabase.banksTable} b ON b.id = t.bank_id
       LEFT JOIN ${AppDatabase.smsTable} s ON s.id = t.message_id
+      LEFT JOIN ${AppDatabase.categoriesTable} c ON c.id = t.category_id
       WHERE t.paired_with_id IS NULL AND t.date >= ?
         AND ((b.account_type = 'deposit' AND t.type IN ('income', 'expense'))
           OR (b.account_type = 'credit' AND t.type = 'transfer'))
@@ -166,6 +168,8 @@ class PairingSuggester {
     currency: r['normalized_currency'] as String,
     type: TxType.fromValue(r['type'] as String),
     date: DateTime.fromMillisecondsSinceEpoch(r['date'] as int),
+    categoryName: r['category_name'] as String?,
+    categoryArgb: r['category_color'] as int?,
     message: r['message_content'] == null
         ? null
         : SmsText(

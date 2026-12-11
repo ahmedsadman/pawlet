@@ -26,6 +26,8 @@ class PairingLeg {
     required this.type,
     required this.date,
     this.message,
+    this.categoryName,
+    this.categoryArgb,
   });
 
   final int id;
@@ -49,6 +51,12 @@ class PairingLeg {
 
   /// The leg's backing SMS; null for a manual transaction.
   final SmsText? message;
+
+  /// The leg's expense category, if it has one.
+  final String? categoryName;
+
+  /// The category color as an ARGB int.
+  final int? categoryArgb;
 
   bool get isCredit => accountType == 'credit';
 

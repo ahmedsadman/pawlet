@@ -17,6 +17,8 @@ PairingLeg pairingLeg(
   TxType type = TxType.expense,
   Duration ago = Duration.zero,
   int? messageId,
+  String? categoryName,
+  int? categoryArgb,
 }) => PairingLeg(
   id: id,
   messageId: messageId,
@@ -28,6 +30,8 @@ PairingLeg pairingLeg(
   currency: 'BDT',
   type: type,
   date: _base.subtract(ago),
+  categoryName: categoryName,
+  categoryArgb: categoryArgb,
   message: messageId == null
       ? null
       : SmsText(
