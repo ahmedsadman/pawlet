@@ -396,15 +396,13 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
       setState(() => _error = 'Enter a valid amount');
       return;
     }
-    // Only persist a category that is categorizable for the chosen type and
-    // still exists (it may have been deleted elsewhere).
+    // Only persist a category that is categorizable for the chosen type. If the
+    // list is loaded and lacks the id it was deleted elsewhere, so drop it; if
+    // the list is unavailable (loading/error) pass the selection through.
     final categories = ref.read(categoriesProvider).value;
-    final categoryId =
-        _categorizable &&
-            categories != null &&
-            categories.any((c) => c.id == _categoryId)
-        ? _categoryId
-        : null;
+    final stale =
+        categories != null && !categories.any((c) => c.id == _categoryId);
+    final categoryId = _categorizable && !stale ? _categoryId : null;
     Navigator.of(
       context,
     ).pop((amount: text, type: _type, categoryId: categoryId));
@@ -415,8 +413,11 @@ class _EditTransactionSheetState extends ConsumerState<_EditTransactionSheet> {
     final theme = Theme.of(context);
     final bankName = widget.tx.bankName;
     final note = widget.tx.note;
-    final readOnlyLabel = bankName != null ? 'Bank' : 'Note';
-    final readOnlyValue = bankName ?? note;
+    // SMS rows without a resolved bank fall back to the sender.
+    final bankValue =
+        bankName ?? (widget.tx.messageId != null ? widget.tx.sender : null);
+    final readOnlyLabel = bankValue != null ? 'Bank' : 'Note';
+    final readOnlyValue = bankValue ?? note;
     final categories = ref.watch(categoriesProvider).value;
     // Keyboard inset applied by the leaf KeyboardInset so a show/hide rebuilds
     // only that widget (not this form), keeping the resize smooth.
