@@ -10,6 +10,7 @@ import 'package:pawlet/state/providers.dart';
 import 'package:pawlet/utils/date_range.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
 import 'package:pawlet/ui/finance_page.dart';
+import 'package:pawlet/ui/widgets/finance/summary_graph_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/finance_overrides.dart';
@@ -62,6 +63,13 @@ void main() {
     expect(find.text('Add a bank to get started'), findsNothing);
   });
 
+  testWidgets('Home does not show the Summary Graph', (tester) async {
+    await _pump(tester, [_deposit('Checking', '2000.00')]);
+
+    expect(find.text('Summary Graph'), findsNothing);
+    expect(find.byType(SummaryGraphCard), findsNothing);
+  });
+
   testWidgets('the toggle under Trends reveals and re-hides the total', (
     tester,
   ) async {
@@ -74,11 +82,11 @@ void main() {
     expect(find.text('2,000.00 BDT'), findsNothing);
     expect(find.text('Hide balances'), findsNothing);
 
-    // Sits between Trends and the sections below it (no bills here, so the
-    // Summary Graph comes next).
+    // Sits between Trends and the sections below it (no bills here, so
+    // Transactions comes next).
     final toggle = tester.getTopLeft(find.text('Show balances')).dy;
     expect(toggle, greaterThan(tester.getTopLeft(find.text('Trends')).dy));
-    expect(toggle, lessThan(tester.getTopLeft(find.text('Summary Graph')).dy));
+    expect(toggle, lessThan(tester.getTopLeft(find.text('Transactions')).dy));
 
     await tester.tap(find.text('Show balances'));
     await tester.pump();
@@ -186,7 +194,7 @@ void main() {
   testWidgets(
     'tapping Categorize scrolls to Transactions, shows Long-press to categorize, and widens the range when needed',
     (tester) async {
-      tester.view.physicalSize = const Size(800, 1000);
+      tester.view.physicalSize = const Size(800, 600);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final prefs = await prefsWith({

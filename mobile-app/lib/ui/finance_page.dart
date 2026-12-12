@@ -10,14 +10,13 @@ import '../state/providers.dart';
 import 'widgets/finance/balance_visibility_toggle.dart';
 import 'widgets/finance/credit_card_bills_section.dart';
 import 'widgets/finance/review_entry_card.dart';
-import 'widgets/finance/summary_graph_card.dart';
 import 'widgets/finance/total_balance_card.dart';
 import 'widgets/finance/transaction_entry_sheet.dart';
 import 'widgets/finance/transactions_section.dart';
 import 'widgets/finance/trends_card.dart';
 
-/// The Home tab: balances, credit-card bills, stats, summary graph and
-/// transactions. Read-only and served entirely from the local database.
+/// The Home tab: balances, trends, credit-card bills and transactions.
+/// Read-only and served entirely from the local database.
 /// When no banks exist yet, the Total Balance card shows an Add Bank CTA.
 /// Total Balance and Trends amounts stay masked until the user taps the
 /// toggle under Trends.
@@ -199,8 +198,6 @@ class _FinancePageState extends ConsumerState<FinancePage> {
                 // it replaces the usual gap.
                 const BalanceVisibilityToggle(),
                 const CreditCardBillsSection(),
-                const SizedBox(height: 8),
-                const SummaryGraphCard(),
                 const SizedBox(height: 8),
                 TransactionsSection(key: _transactionsKey),
                 // Bottom padding so the FAB never covers the last row.
