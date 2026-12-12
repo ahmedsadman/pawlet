@@ -18,6 +18,7 @@ import '../pagination_bar.dart';
 import '../section_header.dart';
 import '../skeleton.dart';
 import 'date_range_selector.dart';
+import 'effective_range_text.dart';
 import 'finance_placeholders.dart';
 import 'transaction_row.dart';
 import 'type_filter.dart';
@@ -155,7 +156,18 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
       children: [
         Row(
           children: [
-            const Expanded(child: SectionHeader('Transactions')),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SectionHeader('Transactions'),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: EffectiveRangeText(_preset),
+                  ),
+                ],
+              ),
+            ),
             if (!_isDefault)
               TextButton.icon(
                 onPressed: () => _resetToFirstPage(() {

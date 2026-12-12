@@ -17,9 +17,11 @@ import 'package:pawlet/state/providers.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
 import 'package:pawlet/ui/widgets/categories/category_chip_row.dart';
 import 'package:pawlet/ui/widgets/expand_reveal.dart';
+import 'package:pawlet/ui/widgets/finance/effective_range_text.dart';
 import 'package:pawlet/ui/widgets/finance/finance_badge.dart';
 import 'package:pawlet/ui/widgets/finance/transactions_section.dart';
 import 'package:pawlet/ui/widgets/skeleton.dart';
+import 'package:pawlet/utils/date_range.dart';
 
 import 'support/balance_test_overrides.dart';
 
@@ -713,6 +715,28 @@ void main() {
         matching: find.byType(ExpandReveal),
       ),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('shows the effective range under the title', (tester) async {
+    await _pump(tester, prefsSeed: {'tx_range': 'last_7_days'});
+
+    expect(
+      find.text(formatDateRange(resolveDateRange(DateRangePreset.last7Days))!),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('all time shows no range line', (tester) async {
+    await _pump(tester, prefsSeed: {'tx_range': 'all_time'});
+
+    expect(find.byType(EffectiveRangeText), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(EffectiveRangeText),
+        matching: find.byType(Text),
+      ),
+      findsNothing,
     );
   });
 }
