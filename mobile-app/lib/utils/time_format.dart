@@ -22,6 +22,9 @@ const List<String> _months = [
   'Dec',
 ];
 
+/// e.g. `Dec 1` (date range labels).
+String monthDayLabel(DateTime d) => '${_months[d.month - 1]} ${d.day}';
+
 /// e.g. `Oct 2026` (bill statement period).
 String monthYearLabel(DateTime date) =>
     '${_months[date.month - 1]} ${date.year}';
