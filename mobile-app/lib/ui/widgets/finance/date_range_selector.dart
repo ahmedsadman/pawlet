@@ -55,7 +55,7 @@ class DateRangeSelector extends StatelessWidget {
       onPressed: () => _open(context),
       style: filterPillStyle(theme, foreground: theme.colorScheme.primary),
       icon: const Icon(Icons.calendar_today_outlined),
-      label: Text(value.label),
+      label: Text(value.label, overflow: TextOverflow.ellipsis),
     );
   }
 }

@@ -18,6 +18,7 @@ import '../pagination_bar.dart';
 import '../section_header.dart';
 import '../skeleton.dart';
 import 'date_range_selector.dart';
+import 'filter_pill_style.dart';
 import 'effective_range_text.dart';
 import 'finance_placeholders.dart';
 import 'transaction_row.dart';
@@ -33,6 +34,55 @@ const _sortOptions = {
   'amount-desc': 'Highest amount',
   'amount-asc': 'Lowest amount',
 };
+
+/// Compact outlined pill showing the current sort, matching the date range
+/// pill. The caret sits right after the label; tapping opens the sort menu.
+class _SortPill extends StatelessWidget {
+  const _SortPill({required this.value, required this.onSelected});
+
+  final String value;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return MenuAnchor(
+      menuChildren: [
+        for (final entry in _sortOptions.entries)
+          MenuItemButton(
+            onPressed: () {
+              if (entry.key != value) onSelected(entry.key);
+            },
+            child: Text(entry.value),
+          ),
+      ],
+      builder: (context, controller, _) => OutlinedButton(
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
+        style: filterPillStyle(
+          theme,
+          foreground: theme.colorScheme.onSurface,
+          padding: const EdgeInsets.only(left: 10, right: 8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.sort, size: 14, color: muted),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                _sortOptions[value]!,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            Icon(Icons.arrow_drop_down, size: 18, color: muted),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// Paginated, filterable transaction list with income/expense totals.
 class TransactionsSection extends ConsumerStatefulWidget {
@@ -182,28 +232,19 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
         ),
         Row(
           children: [
-            DateRangeSelector(
-              value: _preset,
-              onSelected: (p) => _resetToFirstPage(() => _preset = p),
+            // Flexible so long labels (or a large font scale) ellipsize
+            // instead of overflowing the row.
+            Flexible(
+              child: DateRangeSelector(
+                value: _preset,
+                onSelected: (p) => _resetToFirstPage(() => _preset = p),
+              ),
             ),
             const SizedBox(width: 8),
-            Expanded(
-              child: DropdownButton<String>(
+            Flexible(
+              child: _SortPill(
                 value: _sortKey,
-                isExpanded: true,
-                underline: const SizedBox.shrink(),
-                items: [
-                  for (final entry in _sortOptions.entries)
-                    DropdownMenuItem(
-                      value: entry.key,
-                      child: Text(entry.value),
-                    ),
-                ],
-                onChanged: (value) {
-                  if (value != null) {
-                    _resetToFirstPage(() => _sortKey = value);
-                  }
-                },
+                onSelected: (key) => _resetToFirstPage(() => _sortKey = key),
               ),
             ),
           ],
