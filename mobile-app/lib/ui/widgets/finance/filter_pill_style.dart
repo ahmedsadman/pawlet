@@ -10,7 +10,7 @@ ButtonStyle filterPillStyle(
 }) => OutlinedButton.styleFrom(
   foregroundColor: foreground,
   minimumSize: const Size(0, 32),
-  fixedSize: const Size.fromHeight(32),
+  maximumSize: const Size(double.infinity, 32),
   padding: padding,
   textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
   iconSize: 14,
