@@ -238,7 +238,8 @@ class _Chart extends StatelessWidget {
               // spilling off the right/top edge on the last points.
               fitInsideHorizontally: true,
               fitInsideVertically: true,
-              getTooltipColor: (_) => theme.colorScheme.surfaceContainerHighest,
+              // surface1: the card behind the chart is surface0.
+              getTooltipColor: (_) => AppTheme.flavor.surface1,
               // Comma-formatted, right-aligned values (matching transaction
               // amounts) so they read cleanly; colored per series. The first
               // item carries the bucket's month as a header line.

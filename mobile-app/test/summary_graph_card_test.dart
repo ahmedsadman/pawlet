@@ -85,6 +85,18 @@ final _oneMonth = Summary(
 );
 
 void main() {
+  testWidgets('tooltip box stands out from the card', (tester) async {
+    await _pump(tester, _twoMonths);
+    final data = tester.widget<LineChart>(find.byType(LineChart)).data;
+    final bar = data.lineBarsData[0];
+
+    final color = data.lineTouchData.touchTooltipData.getTooltipColor(
+      LineBarSpot(bar, 0, bar.spots[0]),
+    );
+    expect(color, AppTheme.flavor.surface1);
+    expect(color, isNot(AppTheme.theme.cardTheme.color));
+  });
+
   testWidgets('tooltip shows the month above both amounts', (tester) async {
     await _pump(tester, _twoMonths);
 
