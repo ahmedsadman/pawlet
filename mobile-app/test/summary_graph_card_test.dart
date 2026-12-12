@@ -102,6 +102,38 @@ void main() {
     ]);
   });
 
+  testWidgets('a held spot past the data after a refresh drops the header', (
+    tester,
+  ) async {
+    // fl_chart keeps touched spots across a data change, so a refresh that
+    // returns fewer buckets can ask for a tooltip at an x that no longer exists.
+    await _pump(
+      tester,
+      Summary(
+        series: [
+          SummaryBucket(
+            monthStart: DateTime(2025, 1, 1),
+            income: '100',
+            expense: '40',
+          ),
+        ],
+      ),
+    );
+    final data = tester.widget<LineChart>(find.byType(LineChart)).data;
+    final bar = data.lineBarsData[0];
+    final items = data.lineTouchData.touchTooltipData.getTooltipItems([
+      LineBarSpot(bar, 0, const FlSpot(1, 120)),
+    ]);
+
+    expect(
+      TextSpan(
+        text: items.single!.text,
+        children: items.single!.children,
+      ).toPlainText(),
+      '120.00 BDT',
+    );
+  });
+
   testWidgets(
     'month header goes on the first touched spot, whichever line it is',
     (tester) async {
