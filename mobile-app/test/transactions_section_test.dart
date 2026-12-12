@@ -739,4 +739,67 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets('sort pill opens a menu and applies the choice', (tester) async {
+    await _pump(tester);
+
+    expect(find.byType(DropdownButton<String>), findsNothing);
+    await tester.tap(find.text('Newest first'));
+    await tester.pumpAndSettle();
+    for (final label in [
+      'Newest first',
+      'Oldest first',
+      'Highest amount',
+      'Lowest amount',
+    ]) {
+      expect(find.text(label), findsWidgets, reason: label);
+    }
+    await tester.tap(find.text('Highest amount'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Highest amount'), findsOneWidget);
+    expect(find.text('Newest first'), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('tx_sort'), 'amount-desc');
+  });
+
+  testWidgets('reset restores the sort label and range line', (tester) async {
+    await _pump(
+      tester,
+      prefsSeed: {'tx_sort': 'amount-asc', 'tx_range': 'last_7_days'},
+    );
+    expect(find.text('Lowest amount'), findsOneWidget);
+
+    await tester.tap(find.text('Reset'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Newest first'), findsOneWidget);
+    expect(
+      find.text(formatDateRange(resolveDateRange(DateRangePreset.thisMonth))!),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('long filter labels fit a 360dp-wide screen', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await _pump(
+      tester,
+      prefsSeed: {'tx_range': 'last_3_months', 'tx_sort': 'amount-desc'},
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Last 3 months'), findsOneWidget);
+    expect(find.text('Highest amount'), findsOneWidget);
+  });
+
+  testWidgets('filter pills meet the tap-target guideline', (tester) async {
+    // Hide the one-time tip: its dismiss button is a separate, pre-existing
+    // compact control and not what this checks.
+    await _pump(tester, prefsSeed: {'tx_type_hint_seen': true});
+
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+  });
 }
