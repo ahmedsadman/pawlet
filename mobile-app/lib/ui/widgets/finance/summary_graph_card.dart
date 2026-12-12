@@ -15,8 +15,8 @@ import '../skeleton.dart';
 import 'date_range_selector.dart';
 import 'finance_placeholders.dart';
 
-/// Monthly income-vs-expense area chart with gradient fills, themed to
-/// Catppuccin (income = green, expense = red).
+/// A card with the monthly income-vs-expense area chart (gradient fills, themed to
+/// Catppuccin: income = green, expense = red) and its own saved date range.
 class SummaryGraphCard extends ConsumerStatefulWidget {
   const SummaryGraphCard({super.key});
 
@@ -48,33 +48,48 @@ class _SummaryGraphCardState extends ConsumerState<SummaryGraphCard> {
     final async = ref.watch(summaryProvider(range));
     final currency = ref.watch(currencyProvider).value?.data ?? '';
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
+    final theme = Theme.of(context);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Expanded(child: SectionHeader('Summary Graph')),
-            DateRangeSelector(value: _preset, onSelected: _selectPreset),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Summary Graph',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                DateRangeSelector(value: _preset, onSelected: _selectPreset),
+              ],
+            ),
+            // Breathing room so the top Y-axis label doesn't crowd the title.
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 260,
+              child: async.when(
+                skipLoadingOnReload: true,
+                loading: () => const SummaryChartSkeleton(),
+                error: (_, _) =>
+                    const FinanceError('Could not load the graph.'),
+                data: (result) => result.data.isEmpty
+                    ? const Center(
+                        child: EmptyHint('No transactions in selected range.'),
+                      )
+                    : _Chart(summary: result.data, currency: currency),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const _Legend(),
           ],
         ),
-        // Breathing room so the top Y-axis label doesn't crowd the title.
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 260,
-          child: async.when(
-            skipLoadingOnReload: true,
-            loading: () => const SummaryChartSkeleton(),
-            error: (_, _) => const FinanceError('Could not load the graph.'),
-            data: (result) => result.data.isEmpty
-                ? const Center(
-                    child: EmptyHint('No transactions in selected range.'),
-                  )
-                : _Chart(summary: result.data, currency: currency),
-          ),
-        ),
-        const SizedBox(height: 8),
-        const _Legend(),
-      ],
+      ),
     );
   }
 }

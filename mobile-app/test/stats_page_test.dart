@@ -7,10 +7,12 @@ import 'package:pawlet/app.dart';
 import 'package:pawlet/data/finance_repository.dart';
 import 'package:pawlet/data/settings_repository.dart';
 import 'package:pawlet/models/finance/category_spend.dart';
+import 'package:pawlet/models/finance/summary.dart';
 import 'package:pawlet/state/finance_providers.dart';
 import 'package:pawlet/state/providers.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
 import 'package:pawlet/ui/stats_page.dart';
+import 'package:pawlet/ui/widgets/finance/date_range_selector.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 CategorySpend _spend(int id, String name, int argb, String amount) =>
@@ -26,11 +28,35 @@ final _data = [
   _spend(2, 'Transport', 0xFF1E88E5, '250'),
 ];
 
+final _summaryOverride = summaryProvider.overrideWith(
+  (ref, arg) async => CachedResult(
+    data: Summary(
+      series: [
+        SummaryBucket(
+          monthStart: DateTime(2025, 1, 1),
+          income: '100',
+          expense: '40',
+        ),
+      ],
+    ),
+  ),
+);
+
+/// The graph card now sits above the donut and list; a tall surface keeps
+/// everything on screen so taps land.
+void _tallView(WidgetTester tester) {
+  tester.view.physicalSize = const Size(800, 2000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
 Future<SharedPreferences> _pump(
   WidgetTester tester, {
   List<CategorySpend>? data,
   Map<String, Object> prefs = const {},
+  Object? spendingError,
 }) async {
+  _tallView(tester);
   SharedPreferences.setMockInitialValues(prefs);
   final sp = await SharedPreferences.getInstance();
   await tester.pumpWidget(
@@ -40,9 +66,11 @@ Future<SharedPreferences> _pump(
         currencyProvider.overrideWith(
           (ref) async => const CachedResult(data: 'BDT'),
         ),
-        categorySpendingProvider.overrideWith(
-          (ref, range) async => CachedResult(data: data ?? _data),
-        ),
+        categorySpendingProvider.overrideWith((ref, range) async {
+          if (spendingError != null) throw spendingError;
+          return CachedResult(data: data ?? _data);
+        }),
+        _summaryOverride,
       ],
       child: MaterialApp(theme: AppTheme.theme, home: const StatsPage()),
     ),
@@ -52,29 +80,34 @@ Future<SharedPreferences> _pump(
 }
 
 void main() {
-  testWidgets('shows title, total, explanation outside the card, sorted list', (
-    tester,
-  ) async {
-    await _pump(tester);
+  testWidgets(
+    'shows title, total, explanation inside the Spending card, sorted list',
+    (tester) async {
+      await _pump(tester);
 
-    expect(find.text('Spending Behavior'), findsOneWidget);
-    expect(find.text('1,000.00 BDT'), findsOneWidget);
-    expect(find.text('categorized spending'), findsOneWidget);
-    expect(find.textContaining('Only categorized'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(Card),
-        matching: find.textContaining('Only categorized'),
-      ),
-      findsNothing,
-    );
-    expect(find.text('75%'), findsOneWidget);
-    expect(find.text('25%'), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('Food')).dy,
-      lessThan(tester.getTopLeft(find.text('Transport')).dy),
-    );
-  });
+      expect(find.text('Spending Behavior'), findsOneWidget);
+      expect(find.text('1,000.00 BDT'), findsOneWidget);
+      expect(find.text('categorized spending'), findsOneWidget);
+      expect(find.textContaining('Only categorized'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(Card),
+          matching: find.textContaining('Only categorized'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: find.byType(Card), matching: find.text('Food')),
+        findsOneWidget,
+      );
+      expect(find.text('75%'), findsOneWidget);
+      expect(find.text('25%'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Food')).dy,
+        lessThan(tester.getTopLeft(find.text('Transport')).dy),
+      );
+    },
+  );
 
   testWidgets('tapping a row selects it; tapping again deselects', (
     tester,
@@ -119,6 +152,7 @@ void main() {
   });
 
   testWidgets('a selection dropped by a refresh dims nothing', (tester) async {
+    _tallView(tester);
     final data = ValueNotifier(_data);
     SharedPreferences.setMockInitialValues({});
     final sp = await SharedPreferences.getInstance();
@@ -133,6 +167,7 @@ void main() {
             ref.watch(dataRevisionProvider);
             return CachedResult(data: data.value);
           }),
+          _summaryOverride,
         ],
         child: MaterialApp(theme: AppTheme.theme, home: const StatsPage()),
       ),
@@ -179,6 +214,50 @@ void main() {
 
     expect(sp.getString('stats_range'), 'last_3_months');
     expect(sp.getString('tx_range'), 'last_7_days');
+    expect(sp.getString('summary_range'), isNull);
+  });
+
+  testWidgets('Summary Graph card comes before the Spending Behavior card', (
+    tester,
+  ) async {
+    await _pump(tester);
+
+    expect(find.text('Summary Graph'), findsOneWidget);
+    expect(find.text('Spending Behavior'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Summary Graph')).dy,
+      lessThan(tester.getTopLeft(find.text('Spending Behavior')).dy),
+    );
+    expect(find.byType(Card), findsNWidgets(2));
+  });
+
+  testWidgets('each card has its own range button', (tester) async {
+    await _pump(tester);
+
+    expect(find.byType(DateRangeSelector), findsNWidgets(2));
+    expect(find.text('Last year'), findsOneWidget);
+    expect(find.text('This month'), findsOneWidget);
+  });
+
+  testWidgets('graph range persists to summary_range, not stats_range', (
+    tester,
+  ) async {
+    final sp = await _pump(tester);
+
+    await tester.tap(find.text('Last year'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Last 3 months'));
+    await tester.pumpAndSettle();
+
+    expect(sp.getString('summary_range'), 'last_3_months');
+    expect(sp.getString('stats_range'), isNull);
+  });
+
+  testWidgets('a spending error leaves the graph card visible', (tester) async {
+    await _pump(tester, spendingError: Exception('x'));
+
+    expect(find.text('Could not load stats'), findsOneWidget);
+    expect(find.byType(LineChart), findsOneWidget);
   });
 
   testWidgets('app shows Home, Stats, Messages, Settings tabs', (tester) async {
