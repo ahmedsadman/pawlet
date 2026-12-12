@@ -91,4 +91,25 @@ void main() {
       );
     });
   });
+
+  group('formatDateRange', () {
+    final now = DateTime(2026, 12, 12, 9);
+    String? f(DateRangePreset p, DateTime n) =>
+        formatDateRange(resolveDateRange(p, now: n), now: n);
+
+    test('same-year range omits the year', () {
+      expect(f(DateRangePreset.thisMonth, now), 'Dec 1 – Dec 12');
+      expect(f(DateRangePreset.last3Months, now), 'Sep 13 – Dec 12');
+    });
+
+    test('range crossing a year shows the year on both ends', () {
+      expect(f(DateRangePreset.lastYear, now), 'Dec 12, 2025 – Dec 12, 2026');
+      final jan3 = DateTime(2026, 1, 3);
+      expect(f(DateRangePreset.last7Days, jan3), 'Dec 27, 2025 – Jan 3, 2026');
+    });
+
+    test('all time has no label', () {
+      expect(f(DateRangePreset.allTime, now), isNull);
+    });
+  });
 }

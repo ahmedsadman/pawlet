@@ -1,3 +1,5 @@
+import 'time_format.dart';
+
 /// Date-range presets for the finance graph and transaction filters. Semantics
 /// mirror the web frontend's `resolveDateRange` (rolling day windows).
 enum DateRangePreset {
@@ -65,6 +67,20 @@ DateRange resolveDateRange(DateRangePreset preset, {DateTime? now}) {
     case DateRangePreset.thisYear:
       return DateRange(from: DateTime(n.year), to: _endOfDay(n));
   }
+}
+
+/// Short label for a resolved window, e.g. `Dec 1 – Dec 12`. Both ends get
+/// the year (`Dec 12, 2025 – Dec 12, 2026`) when either falls outside the
+/// current year. Null for "all time" (no bounds). [now] is injectable for tests.
+String? formatDateRange(DateRange range, {DateTime? now}) {
+  final from = range.from;
+  final to = range.to;
+  if (from == null || to == null) return null;
+  final year = (now ?? DateTime.now()).year;
+  final withYear = from.year != year || to.year != year;
+  String label(DateTime d) =>
+      withYear ? '${monthDayLabel(d)}, ${d.year}' : monthDayLabel(d);
+  return '${label(from)} – ${label(to)}';
 }
 
 bool _covers(DateRange r, DateTime d) =>
