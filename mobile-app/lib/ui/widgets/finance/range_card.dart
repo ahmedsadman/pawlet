@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../utils/date_range.dart';
 import 'date_range_selector.dart';
+import 'effective_range_text.dart';
 
-/// A card with a bold title and its own date range pill in the header, then
+/// A card with a bold title (and the preset's effective range below it) and its
+/// own date range pill in the header, then
 /// [children] stretched below.
 class RangeCard extends StatelessWidget {
   const RangeCard({
@@ -31,11 +33,17 @@ class RangeCard extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    title,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      EffectiveRangeText(preset),
+                    ],
                   ),
                 ),
                 DateRangeSelector(value: preset, onSelected: onSelected),
