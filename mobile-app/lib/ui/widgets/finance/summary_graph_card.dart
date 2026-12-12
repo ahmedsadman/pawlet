@@ -265,11 +265,17 @@ class _Chart extends StatelessWidget {
                 final base = theme.textTheme.labelMedium!.copyWith(
                   fontWeight: FontWeight.w600,
                 );
+                // fl_chart keeps touched spots across a data change, so a held
+                // spot can point past a refreshed, shorter series: no header.
+                final x = touchedSpots.firstOrNull?.x.round();
+                final header = x != null && x >= 0 && x < buckets.length
+                    ? '${monthYearLabel(buckets[x].monthStart)}\n'
+                    : null;
                 return [
                   for (final (i, spot) in touchedSpots.indexed)
-                    if (i == 0)
+                    if (i == 0 && header != null)
                       LineTooltipItem(
-                        '${monthYearLabel(buckets[spot.x.round()].monthStart)}\n',
+                        header,
                         base.copyWith(color: theme.colorScheme.onSurface),
                         children: [
                           TextSpan(
