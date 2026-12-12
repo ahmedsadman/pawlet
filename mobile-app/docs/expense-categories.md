@@ -26,10 +26,13 @@ The bottom bar is Home (formerly Finance), Stats, Messages, Settings.
 
 ## Stats tab
 
-`lib/ui/stats_page.dart` shows a donut of categorized spending for a date range. The range has its
-own remembered selection, separate from Home. Tapping a slice or list row highlights it; the list
-below shows share and amount per category. Only categorized expenses count, so leave a cash
-withdrawal uncategorized and log what you spend with that cash as manual entries.
+`lib/ui/stats_page.dart` shows two cards, each with its own remembered date range:
+
+1. **Summary Graph** (`lib/ui/widgets/finance/summary_graph_card.dart`): monthly income vs expense.
+   Holding a point shows that month and both amounts.
+2. **Spending Behavior**: a donut of categorized spending. Tapping a slice or list row highlights
+   it; the list below shows share and amount per category. Only categorized expenses count, so
+   leave a cash withdrawal uncategorized and log what you spend with that cash as manual entries.
 
 ## Manual entry
 

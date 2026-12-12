@@ -248,7 +248,7 @@ up; anything else in `settings` is ignored.
 
 | Key | Type | Meaning |
 |---|---|---|
-| `summary_range` | string | saved Home summary range |
+| `summary_range` | string | saved Summary Graph range (Stats tab) |
 | `tx_range` | string | saved transactions range |
 | `tx_types` | string | comma-joined transaction-type filter |
 | `tx_sort` | string | transactions sort key |
