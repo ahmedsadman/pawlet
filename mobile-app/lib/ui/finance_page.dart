@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../state/auth_providers.dart';
 import '../state/finance_providers.dart';
 import '../state/providers.dart';
-import 'banks_page.dart';
 import 'widgets/finance/balance_visibility_toggle.dart';
 import 'widgets/finance/credit_card_bills_section.dart';
 import 'widgets/finance/review_entry_card.dart';
@@ -140,42 +139,6 @@ class _FinancePageState extends ConsumerState<FinancePage> {
     return false;
   }
 
-  Future<void> _openAddMenu() async {
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.receipt_long_outlined),
-              title: const Text('Transaction'),
-              subtitle: const Text('Add a manual income or expense'),
-              onTap: () => Navigator.of(context).pop('transaction'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.account_balance_outlined),
-              title: const Text('Banks & Cards'),
-              subtitle: const Text('Add or manage your accounts'),
-              onTap: () => Navigator.of(context).pop('banks'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (!mounted || choice == null) return;
-    if (choice == 'transaction') {
-      // The sheet inserts + refreshes on success; returns true when added.
-      await showAddTransactionSheet(context);
-    } else if (choice == 'banks') {
-      // BanksPage refreshes finance itself after edits.
-      await Navigator.of(
-        context,
-      ).push(MaterialPageRoute(builder: (_) => const BanksPage()));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -211,8 +174,9 @@ class _FinancePageState extends ConsumerState<FinancePage> {
           duration: const Duration(milliseconds: 200),
           opacity: _fabVisible ? 1 : 0,
           child: FloatingActionButton(
-            onPressed: _openAddMenu,
-            tooltip: 'Add',
+            // The sheet inserts + refreshes on success.
+            onPressed: () => showAddTransactionSheet(context),
+            tooltip: 'Add transaction',
             child: const Icon(Icons.add),
           ),
         ),

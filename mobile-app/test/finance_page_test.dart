@@ -90,7 +90,9 @@ void main() {
     expect(find.text('Show balances'), findsOneWidget);
   });
 
-  testWidgets('shows a FAB that opens the add menu', (tester) async {
+  testWidgets('shows a FAB that opens the add transaction sheet directly', (
+    tester,
+  ) async {
     await _pump(tester, const []);
 
     expect(find.byType(FloatingActionButton), findsOneWidget);
@@ -101,8 +103,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('Transaction'), findsOneWidget);
-    expect(find.text('Banks & Cards'), findsOneWidget);
+    // No intermediate menu: the entry sheet is already open.
+    expect(find.text('Add transaction'), findsOneWidget);
+    expect(find.text('Banks & Cards'), findsNothing);
   });
 
   testWidgets('shows the review entry card above the balance', (tester) async {
