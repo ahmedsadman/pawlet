@@ -25,6 +25,9 @@ Future<void> _pump(
       overrides: [
         settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
         overrideBalanceHidden(hidden),
+        currencyProvider.overrideWith(
+          (ref) async => const CachedResult(data: 'BDT'),
+        ),
         summaryProvider.overrideWith(
           (ref, arg) async => CachedResult(data: summary),
         ),
@@ -38,7 +41,76 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
+/// The tooltip texts the chart builds for the given bars at bucket [x],
+/// read straight off the chart data (no touch simulation).
+List<String> _tooltipTexts(WidgetTester tester, List<int> barIndexes, int x) {
+  final data = tester.widget<LineChart>(find.byType(LineChart)).data;
+  final spots = [
+    for (final b in barIndexes)
+      LineBarSpot(data.lineBarsData[b], b, data.lineBarsData[b].spots[x]),
+  ];
+  return data.lineTouchData.touchTooltipData
+      .getTooltipItems(spots)
+      .map((i) => TextSpan(text: i!.text, children: i.children).toPlainText())
+      .toList();
+}
+
+final _twoMonths = Summary(
+  series: [
+    SummaryBucket(
+      monthStart: DateTime(2025, 1, 1),
+      income: '100',
+      expense: '40',
+    ),
+    SummaryBucket(
+      monthStart: DateTime(2025, 2, 1),
+      income: '120',
+      expense: '90',
+    ),
+  ],
+);
+
 void main() {
+  testWidgets('tooltip shows the month above both amounts', (tester) async {
+    await _pump(tester, _twoMonths);
+
+    expect(_tooltipTexts(tester, [0, 1], 1), [
+      'Feb 2025\n120.00 BDT',
+      '90.00 BDT',
+    ]);
+  });
+
+  testWidgets('tooltip shows the month for a single-bucket range', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      Summary(
+        series: [
+          SummaryBucket(
+            monthStart: DateTime(2025, 1, 1),
+            income: '100',
+            expense: '40',
+          ),
+        ],
+      ),
+    );
+
+    expect(_tooltipTexts(tester, [0, 1], 0), [
+      'Jan 2025\n100.00 BDT',
+      '40.00 BDT',
+    ]);
+  });
+
+  testWidgets(
+    'month header goes on the first touched spot, whichever line it is',
+    (tester) async {
+      await _pump(tester, _twoMonths);
+
+      expect(_tooltipTexts(tester, [1], 0), ['Jan 2025\n40.00 BDT']);
+    },
+  );
+
   testWidgets('renders a line chart with a legend when data exists', (
     tester,
   ) async {

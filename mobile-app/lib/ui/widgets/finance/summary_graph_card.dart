@@ -244,18 +244,39 @@ class _Chart extends StatelessWidget {
               fitInsideVertically: true,
               getTooltipColor: (_) => theme.colorScheme.surfaceContainerHighest,
               // Comma-formatted, right-aligned values (matching transaction
-              // amounts) so they read cleanly; colored per series.
-              getTooltipItems: (touchedSpots) => [
-                for (final spot in touchedSpots)
-                  LineTooltipItem(
-                    formatMoney(spot.y, currency),
-                    theme.textTheme.labelMedium!.copyWith(
-                      color: spot.bar.color ?? theme.colorScheme.onSurface,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    textAlign: TextAlign.right,
-                  ),
-              ],
+              // amounts) so they read cleanly; colored per series. The first
+              // item carries the bucket's month as a header line.
+              getTooltipItems: (touchedSpots) {
+                final base = theme.textTheme.labelMedium!.copyWith(
+                  fontWeight: FontWeight.w600,
+                );
+                return [
+                  for (final (i, spot) in touchedSpots.indexed)
+                    if (i == 0)
+                      LineTooltipItem(
+                        '${monthYearLabel(buckets[spot.x.round()].monthStart)}\n',
+                        base.copyWith(color: theme.colorScheme.onSurface),
+                        children: [
+                          TextSpan(
+                            text: formatMoney(spot.y, currency),
+                            style: base.copyWith(
+                              color:
+                                  spot.bar.color ?? theme.colorScheme.onSurface,
+                            ),
+                          ),
+                        ],
+                        textAlign: TextAlign.right,
+                      )
+                    else
+                      LineTooltipItem(
+                        formatMoney(spot.y, currency),
+                        base.copyWith(
+                          color: spot.bar.color ?? theme.colorScheme.onSurface,
+                        ),
+                        textAlign: TextAlign.right,
+                      ),
+                ];
+              },
             ),
           ),
           lineBarsData: [
