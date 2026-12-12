@@ -3,7 +3,6 @@ import 'package:pawlet/data/finance_repository.dart';
 import 'package:pawlet/models/finance/bank.dart';
 import 'package:pawlet/models/finance/bills_page.dart';
 import 'package:pawlet/models/finance/pairing_suggestion.dart';
-import 'package:pawlet/models/finance/summary.dart';
 import 'package:pawlet/models/finance/transactions_page.dart';
 import 'package:pawlet/models/finance/trends.dart';
 import 'package:pawlet/state/auth_providers.dart';
@@ -56,9 +55,6 @@ List<Override> financeOverrides({
   banksProvider.overrideWith((ref) async => CachedResult(data: banks)),
   currencyProvider.overrideWith((ref) async => CachedResult(data: currency)),
   trendsProvider.overrideWith((ref) async => CachedResult(data: emptyTrends())),
-  summaryProvider.overrideWith(
-    (ref, range) async => const CachedResult(data: Summary(series: [])),
-  ),
   transactionsProvider.overrideWith(
     (ref, query) async => const CachedResult(
       data: TransactionsPage(

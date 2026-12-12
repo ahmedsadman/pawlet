@@ -51,9 +51,13 @@ List<String> _tooltipTexts(WidgetTester tester, List<int> barIndexes, int x) {
   ];
   return data.lineTouchData.touchTooltipData
       .getTooltipItems(spots)
-      .map((i) => TextSpan(text: i!.text, children: i.children).toPlainText())
+      .map(_plain)
       .toList();
 }
+
+/// A tooltip item's full text: its own text plus its child spans.
+String _plain(LineTooltipItem? item) =>
+    TextSpan(text: item!.text, children: item.children).toPlainText();
 
 final _twoMonths = Summary(
   series: [
@@ -66,6 +70,16 @@ final _twoMonths = Summary(
       monthStart: DateTime(2025, 2, 1),
       income: '120',
       expense: '90',
+    ),
+  ],
+);
+
+final _oneMonth = Summary(
+  series: [
+    SummaryBucket(
+      monthStart: DateTime(2025, 1, 1),
+      income: '100',
+      expense: '40',
     ),
   ],
 );
@@ -83,18 +97,7 @@ void main() {
   testWidgets('tooltip shows the month for a single-bucket range', (
     tester,
   ) async {
-    await _pump(
-      tester,
-      Summary(
-        series: [
-          SummaryBucket(
-            monthStart: DateTime(2025, 1, 1),
-            income: '100',
-            expense: '40',
-          ),
-        ],
-      ),
-    );
+    await _pump(tester, _oneMonth);
 
     expect(_tooltipTexts(tester, [0, 1], 0), [
       'Jan 2025\n100.00 BDT',
@@ -107,31 +110,14 @@ void main() {
   ) async {
     // fl_chart keeps touched spots across a data change, so a refresh that
     // returns fewer buckets can ask for a tooltip at an x that no longer exists.
-    await _pump(
-      tester,
-      Summary(
-        series: [
-          SummaryBucket(
-            monthStart: DateTime(2025, 1, 1),
-            income: '100',
-            expense: '40',
-          ),
-        ],
-      ),
-    );
+    await _pump(tester, _oneMonth);
     final data = tester.widget<LineChart>(find.byType(LineChart)).data;
     final bar = data.lineBarsData[0];
     final items = data.lineTouchData.touchTooltipData.getTooltipItems([
       LineBarSpot(bar, 0, const FlSpot(1, 120)),
     ]);
 
-    expect(
-      TextSpan(
-        text: items.single!.text,
-        children: items.single!.children,
-      ).toPlainText(),
-      '120.00 BDT',
-    );
+    expect(_plain(items.single), '120.00 BDT');
   });
 
   testWidgets(
@@ -146,23 +132,7 @@ void main() {
   testWidgets('renders a line chart with a legend when data exists', (
     tester,
   ) async {
-    await _pump(
-      tester,
-      Summary(
-        series: [
-          SummaryBucket(
-            monthStart: DateTime(2025, 1, 1),
-            income: '100',
-            expense: '40',
-          ),
-          SummaryBucket(
-            monthStart: DateTime(2025, 2, 1),
-            income: '120',
-            expense: '90',
-          ),
-        ],
-      ),
-    );
+    await _pump(tester, _twoMonths);
 
     expect(find.byType(LineChart), findsOneWidget);
     expect(find.text('Income'), findsOneWidget);
@@ -182,19 +152,7 @@ void main() {
   testWidgets('hidden balances leave the chart and legend visible', (
     tester,
   ) async {
-    await _pump(
-      tester,
-      Summary(
-        series: [
-          SummaryBucket(
-            monthStart: DateTime(2025, 1, 1),
-            income: '100',
-            expense: '40',
-          ),
-        ],
-      ),
-      hidden: true,
-    );
+    await _pump(tester, _oneMonth, hidden: true);
 
     expect(find.byType(LineChart), findsOneWidget);
     expect(find.text('Amounts hidden'), findsNothing);

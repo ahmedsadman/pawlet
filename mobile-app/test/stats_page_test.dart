@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/app.dart';
 import 'package:pawlet/data/finance_repository.dart';
@@ -54,7 +55,7 @@ Future<SharedPreferences> _pump(
   WidgetTester tester, {
   List<CategorySpend>? data,
   Map<String, Object> prefs = const {},
-  Object? spendingError,
+  Override? spending,
 }) async {
   _tallView(tester);
   SharedPreferences.setMockInitialValues(prefs);
@@ -66,10 +67,10 @@ Future<SharedPreferences> _pump(
         currencyProvider.overrideWith(
           (ref) async => const CachedResult(data: 'BDT'),
         ),
-        categorySpendingProvider.overrideWith((ref, range) async {
-          if (spendingError != null) throw spendingError;
-          return CachedResult(data: data ?? _data);
-        }),
+        spending ??
+            categorySpendingProvider.overrideWith(
+              (ref, range) async => CachedResult(data: data ?? _data),
+            ),
         _summaryOverride,
       ],
       child: MaterialApp(theme: AppTheme.theme, home: const StatsPage()),
@@ -152,27 +153,14 @@ void main() {
   });
 
   testWidgets('a selection dropped by a refresh dims nothing', (tester) async {
-    _tallView(tester);
     final data = ValueNotifier(_data);
-    SharedPreferences.setMockInitialValues({});
-    final sp = await SharedPreferences.getInstance();
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          settingsRepositoryProvider.overrideWithValue(SettingsRepository(sp)),
-          currencyProvider.overrideWith(
-            (ref) async => const CachedResult(data: 'BDT'),
-          ),
-          categorySpendingProvider.overrideWith((ref, range) async {
-            ref.watch(dataRevisionProvider);
-            return CachedResult(data: data.value);
-          }),
-          _summaryOverride,
-        ],
-        child: MaterialApp(theme: AppTheme.theme, home: const StatsPage()),
-      ),
+    await _pump(
+      tester,
+      spending: categorySpendingProvider.overrideWith((ref, range) async {
+        ref.watch(dataRevisionProvider);
+        return CachedResult(data: data.value);
+      }),
     );
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Transport'));
     await tester.pump();
 
@@ -254,7 +242,12 @@ void main() {
   });
 
   testWidgets('a spending error leaves the graph card visible', (tester) async {
-    await _pump(tester, spendingError: Exception('x'));
+    await _pump(
+      tester,
+      spending: categorySpendingProvider.overrideWith(
+        (ref, range) async => throw Exception('x'),
+      ),
+    );
 
     expect(find.text('Could not load stats'), findsOneWidget);
     expect(find.byType(LineChart), findsOneWidget);
