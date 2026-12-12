@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../state/finance_providers.dart';
 import '../state/providers.dart';
 import '../utils/date_range.dart';
-import 'widgets/finance/date_range_selector.dart';
+import 'widgets/finance/range_card.dart';
 import 'widgets/finance/summary_graph_card.dart';
 import 'widgets/stats/category_spend_list.dart';
 import 'widgets/stats/spending_donut.dart';
@@ -69,73 +69,53 @@ class _StatsPageState extends ConsumerState<StatsPage> {
           children: [
             const SummaryGraphCard(),
             const SizedBox(height: 8),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
+            RangeCard(
+              title: 'Spending Behavior',
+              preset: _preset,
+              onSelected: _setPreset,
+              children: [
+                if (data == null && spending.hasError)
+                  const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Center(child: Text('Could not load stats')),
+                  )
+                else if (data == null)
+                  const SizedBox(
+                    height: 280,
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else ...[
+                  Center(
+                    child: SpendingDonut(
+                      data: data,
+                      selectedId: selectedId,
+                      currency: currency,
+                      onSelect: (id) => setState(() => _selectedId = id),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Text(
-                            'Spending Behavior',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        Icon(
+                          Icons.info_outline,
+                          size: 16,
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
-                        DateRangeSelector(
-                          value: _preset,
-                          onSelected: _setPreset,
-                        ),
+                        const SizedBox(width: 8),
+                        Expanded(child: _explanation(theme, data.isEmpty)),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    if (data == null && spending.hasError)
-                      const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Center(child: Text('Could not load stats')),
-                      )
-                    else if (data == null)
-                      const SizedBox(
-                        height: 280,
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    else ...[
-                      Center(
-                        child: SpendingDonut(
-                          data: data,
-                          selectedId: selectedId,
-                          currency: currency,
-                          onSelect: (id) => setState(() => _selectedId = id),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(
-                              Icons.info_outline,
-                              size: 16,
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(child: _explanation(theme, data.isEmpty)),
-                          ],
-                        ),
-                      ),
-                      CategorySpendList(
-                        data: data,
-                        selectedId: selectedId,
-                        currency: currency,
-                        onSelect: (id) => setState(() => _selectedId = id),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+                  ),
+                  CategorySpendList(
+                    data: data,
+                    selectedId: selectedId,
+                    currency: currency,
+                    onSelect: (id) => setState(() => _selectedId = id),
+                  ),
+                ],
+              ],
             ),
           ],
         ),

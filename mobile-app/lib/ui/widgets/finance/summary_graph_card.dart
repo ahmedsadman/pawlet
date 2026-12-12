@@ -12,8 +12,8 @@ import '../../../utils/date_range.dart';
 import '../../../utils/time_format.dart';
 import '../section_header.dart';
 import '../skeleton.dart';
-import 'date_range_selector.dart';
 import 'finance_placeholders.dart';
+import 'range_card.dart';
 
 /// A card with the monthly income-vs-expense area chart (gradient fills, themed to
 /// Catppuccin: income = green, expense = red) and its own saved date range.
@@ -48,48 +48,29 @@ class _SummaryGraphCardState extends ConsumerState<SummaryGraphCard> {
     final async = ref.watch(summaryProvider(range));
     final currency = ref.watch(currencyProvider).value?.data ?? '';
 
-    final theme = Theme.of(context);
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Summary Graph',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                DateRangeSelector(value: _preset, onSelected: _selectPreset),
-              ],
-            ),
-            // Breathing room so the top Y-axis label doesn't crowd the title.
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 260,
-              child: async.when(
-                skipLoadingOnReload: true,
-                loading: () => const SummaryChartSkeleton(),
-                error: (_, _) =>
-                    const FinanceError('Could not load the graph.'),
-                data: (result) => result.data.isEmpty
-                    ? const Center(
-                        child: EmptyHint('No transactions in selected range.'),
-                      )
-                    : _Chart(summary: result.data, currency: currency),
-              ),
-            ),
-            const SizedBox(height: 8),
-            const _Legend(),
-          ],
+    return RangeCard(
+      title: 'Summary Graph',
+      preset: _preset,
+      onSelected: _selectPreset,
+      children: [
+        // The card's 12px header gap gives the top Y-axis label breathing
+        // room from the title.
+        SizedBox(
+          height: 260,
+          child: async.when(
+            skipLoadingOnReload: true,
+            loading: () => const SummaryChartSkeleton(),
+            error: (_, _) => const FinanceError('Could not load the graph.'),
+            data: (result) => result.data.isEmpty
+                ? const Center(
+                    child: EmptyHint('No transactions in selected range.'),
+                  )
+                : _Chart(summary: result.data, currency: currency),
+          ),
         ),
-      ),
+        const SizedBox(height: 8),
+        const _Legend(),
+      ],
     );
   }
 }
@@ -270,32 +251,23 @@ class _Chart extends StatelessWidget {
                 final x = touchedSpots.firstOrNull?.x.round();
                 final header = x != null && x >= 0 && x < buckets.length
                     ? '${monthYearLabel(buckets[x].monthStart)}\n'
-                    : null;
+                    : '';
                 return [
                   for (final (i, spot) in touchedSpots.indexed)
-                    if (i == 0 && header != null)
-                      LineTooltipItem(
-                        header,
-                        base.copyWith(color: theme.colorScheme.onSurface),
-                        children: [
-                          TextSpan(
-                            text: formatMoney(spot.y, currency),
-                            style: base.copyWith(
-                              color:
-                                  spot.bar.color ?? theme.colorScheme.onSurface,
-                            ),
+                    LineTooltipItem(
+                      i == 0 ? header : '',
+                      base.copyWith(color: theme.colorScheme.onSurface),
+                      children: [
+                        TextSpan(
+                          text: formatMoney(spot.y, currency),
+                          style: base.copyWith(
+                            color:
+                                spot.bar.color ?? theme.colorScheme.onSurface,
                           ),
-                        ],
-                        textAlign: TextAlign.right,
-                      )
-                    else
-                      LineTooltipItem(
-                        formatMoney(spot.y, currency),
-                        base.copyWith(
-                          color: spot.bar.color ?? theme.colorScheme.onSurface,
                         ),
-                        textAlign: TextAlign.right,
-                      ),
+                      ],
+                      textAlign: TextAlign.right,
+                    ),
                 ];
               },
             ),
