@@ -255,7 +255,7 @@ up; anything else in `settings` is ignored.
 | `llm_enabled` | bool | "Use LLM for unknown messages" switch (default true); visible and effective only in proxy/opted-out modes |
 | `tx_type_hint_seen` | bool | one-time hint dismissed |
 | `bill_actions_hint_seen` | bool | one-time bill long-press hint dismissed |
-| `stats_range` | string | saved Stats tab range |
+| `stats_range` | string | saved Spending Behavior range (Stats tab) |
 | `manual_transfer_default` | bool | last position of the "Mark as transfer" switch in manual entry |
 | `history_hint_seen_v2` | bool | one-time History hint dismissed (the older `history_hint_seen` key is no longer read, so it is ignored on restore) |
 
