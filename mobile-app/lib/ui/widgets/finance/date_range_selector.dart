@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../utils/date_range.dart';
+import 'filter_pill_style.dart';
 
 /// A compact button that opens a bottom sheet of date-range presets.
 class DateRangeSelector extends StatelessWidget {
@@ -27,6 +28,10 @@ class DateRangeSelector extends StatelessWidget {
               for (final preset in DateRangePreset.values)
                 ListTile(
                   title: Text(preset.label),
+                  subtitle: switch (formatDateRange(resolveDateRange(preset))) {
+                    final range? => Text(range),
+                    null => null,
+                  },
                   trailing: preset == value
                       ? Icon(
                           Icons.check,
@@ -45,9 +50,11 @@ class DateRangeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return OutlinedButton.icon(
       onPressed: () => _open(context),
-      icon: const Icon(Icons.calendar_today_outlined, size: 16),
+      style: filterPillStyle(theme, foreground: theme.colorScheme.primary),
+      icon: const Icon(Icons.calendar_today_outlined),
       label: Text(value.label),
     );
   }
