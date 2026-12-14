@@ -162,5 +162,8 @@ class BackupService {
           ? settings.cast<String, Object?>()
           : const <String, Object?>{},
     );
+    // The restored database is an older snapshot, so a "new messages only"
+    // import from the old scan time would skip everything in between.
+    await _settings.clearLastInboxScanAt();
   }
 }
