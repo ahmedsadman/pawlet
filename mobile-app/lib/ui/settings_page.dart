@@ -277,9 +277,34 @@ class _XiaomiSetupTile extends ConsumerStatefulWidget {
   ConsumerState<_XiaomiSetupTile> createState() => _XiaomiSetupTileState();
 }
 
-class _XiaomiSetupTileState extends ConsumerState<_XiaomiSetupTile> {
+class _XiaomiSetupTileState extends ConsumerState<_XiaomiSetupTile>
+    with WidgetsBindingObserver {
   /// Null on non-Xiaomi phones.
   late Future<XiaomiChecks?> _checks = _load();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Settings stays alive in the tab stack, so without this the badge would
+  // keep whatever it read at launch, before the launch checklist ran and
+  // before any trip to Xiaomi's settings.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      setState(() {
+        _checks = _load();
+      });
+    }
+  }
 
   Future<XiaomiChecks?> _load() async {
     final setup = ref.read(xiaomiSetupProvider);
@@ -289,7 +314,10 @@ class _XiaomiSetupTileState extends ConsumerState<_XiaomiSetupTile> {
 
   Future<void> _open() async {
     await showXiaomiSetup(context, ref);
-    if (mounted) setState(() => _checks = _load());
+    if (!mounted) return;
+    setState(() {
+      _checks = _load();
+    });
   }
 
   @override

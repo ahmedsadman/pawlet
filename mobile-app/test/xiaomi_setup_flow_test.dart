@@ -235,6 +235,22 @@ void main() {
     expect(await shown, isTrue);
   });
 
+  testWidgets('a sheet first built while locked closes at once', (
+    tester,
+  ) async {
+    final h = await _pump(tester);
+    // The status flipped before the sheet's first build (screen off mid-check).
+    h.ref.read(authControllerProvider);
+    h.auth.set(AuthStatus.locked);
+    await tester.pump();
+
+    final shown = h.run();
+    await tester.pumpAndSettle();
+
+    expect(find.text(_normalTitle), findsNothing);
+    expect(await shown, isTrue);
+  });
+
   testWidgets('a busy check counts as shown and stacks nothing', (
     tester,
   ) async {
