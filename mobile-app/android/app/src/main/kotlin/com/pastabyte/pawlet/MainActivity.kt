@@ -23,6 +23,7 @@ class MainActivity : FlutterFragmentActivity() {
     private val installChannelName = "pawlet/install"
     private val integrityChannelName = "pawlet/integrity"
     private val powerChannelName = "pawlet/power"
+    private val xiaomiChannelName = "pawlet/xiaomi"
 
     // Debug-only: lets `adb` inject a fake SMS into the Dart pipeline.
     private val debugChannelName = "pawlet/debug"
@@ -89,6 +90,25 @@ class MainActivity : FlutterFragmentActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "isBackgroundRestricted" -> result.success(isBackgroundRestricted())
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, xiaomiChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isXiaomi" -> result.success(XiaomiSetup.isXiaomi())
+                    "checks" -> result.success(
+                        mapOf(
+                            "notificationSms" to
+                                XiaomiSetup.checkOp(this, XiaomiSetup.OP_NOTIFICATION_SMS),
+                            "autostart" to XiaomiSetup.checkOp(this, XiaomiSetup.OP_AUTOSTART),
+                        ),
+                    )
+                    "open" -> {
+                        val row = call.arguments as? String
+                        result.success(row != null && XiaomiSetup.open(this, row))
+                    }
                     else -> result.notImplemented()
                 }
             }
