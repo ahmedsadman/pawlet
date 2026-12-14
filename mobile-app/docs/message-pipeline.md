@@ -471,8 +471,8 @@ the broadcast never arrives. The SMS still lands in the phone's inbox, but Pawle
 stores it, and nothing re-reads the inbox afterwards (apart from the one-off import in
 [Backup & Restore](backup-restore.md)).
 
-**Detecting a miss.** The scan runs when the battery check or the Xiaomi checklist
-check (below) runs on launch or resume, at most once per scan gap. `MissedSmsDetector` (`lib/services/missed_sms_detector.dart`)
+**Detecting a miss.** The scan runs when the battery check runs on launch or resume, and
+when the Xiaomi checklist check (below) needs it, at most once per scan gap. `MissedSmsDetector` (`lib/services/missed_sms_detector.dart`)
 compares the inbox with `sms_records`:
 
 - It reads only inbox messages received after a watermark (where the last scan stopped)

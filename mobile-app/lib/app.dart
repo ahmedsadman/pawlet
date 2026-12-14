@@ -312,15 +312,7 @@ class _RootShellState extends ConsumerState<RootShell>
   Future<void> _offerBatteryExemption() async {
     await ref.read(authControllerProvider.notifier).resumeSettled;
     if (!mounted || !await _awaitUnlocked() || !mounted) return;
-    await runBatteryPromptCheck(
-      context,
-      ref,
-      canPrompt: () =>
-          mounted &&
-          ref.read(authControllerProvider).status == AuthStatus.unlocked &&
-          !ref.read(processingServiceProvider).isPaused &&
-          !Navigator.of(context).canPop(),
-    );
+    await runBatteryPromptCheck(context, ref, canPrompt: _canPromptOverHome);
   }
 
   /// Offers the Xiaomi setup checklist when it's due (see
@@ -328,18 +320,22 @@ class _RootShellState extends ConsumerState<RootShell>
   /// battery offer. Resolves true when it showed, or when a checklist is
   /// already up, so callers don't stack another sheet.
   Future<bool> _offerXiaomiSetup() async {
+    // Asked first (and cached), so other phones skip the unlock wait and their
+    // launch and resume chains run exactly as before.
+    if (!await ref.read(xiaomiSetupProvider).isXiaomi()) return false;
     await ref.read(authControllerProvider.notifier).resumeSettled;
     if (!mounted || !await _awaitUnlocked() || !mounted) return false;
-    return runXiaomiSetupCheck(
-      context,
-      ref,
-      canPrompt: () =>
-          mounted &&
-          ref.read(authControllerProvider).status == AuthStatus.unlocked &&
-          !ref.read(processingServiceProvider).isPaused &&
-          !Navigator.of(context).canPop(),
-    );
+    return runXiaomiSetupCheck(context, ref, canPrompt: _canPromptOverHome);
   }
+
+  /// Whether a prompt sheet may go up over home now: unlocked, no inbox import
+  /// running (its progress dialog must stay on top), and nothing pushed above
+  /// home (page, sheet, dialog).
+  bool _canPromptOverHome() =>
+      mounted &&
+      ref.read(authControllerProvider).status == AuthStatus.unlocked &&
+      !ref.read(processingServiceProvider).isPaused &&
+      !Navigator.of(context).canPop();
 
   /// Completes true once the app is unlocked, false if it stays locked for
   /// [_unlockWait] (so a lock screen left open doesn't keep a future alive).

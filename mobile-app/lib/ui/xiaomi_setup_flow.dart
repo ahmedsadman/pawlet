@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/xiaomi_setup_store.dart';
 import '../services/battery_prompt_policy.dart';
 import '../services/permissions.dart';
 import '../services/xiaomi_setup.dart';
@@ -8,6 +9,7 @@ import '../services/xiaomi_setup_policy.dart';
 import '../state/auth_providers.dart';
 import '../state/providers.dart';
 import '../theme/catppuccin_theme.dart';
+import 'widgets/finance/finance_badge.dart';
 import 'widgets/sheet_parts.dart';
 
 /// Per-app guard so a second resume (one fires when a Xiaomi settings screen
@@ -32,9 +34,7 @@ Future<bool> runXiaomiSetupCheck(
   required bool Function() canPrompt,
   Future<bool> Function()? hasSms,
   int Function()? clock,
-}) async {
-  final guard = ref.read(_guardProvider);
-  if (guard.busy) return true;
+}) => _exclusive(ref, ifBusy: true, () async {
   if (!canPrompt()) return false;
 
   // Read providers before the first await.
@@ -43,42 +43,46 @@ Future<bool> runXiaomiSetupCheck(
   final health = ref.read(deliveryHealthStoreProvider);
   final power = ref.read(powerStatusProvider);
   final detector = ref.read(missedSmsDetectorProvider);
-  final now = clock ?? () => DateTime.now().millisecondsSinceEpoch;
+  final now = clock ?? _wallClock;
 
-  guard.busy = true;
-  try {
-    if (!await xiaomi.isXiaomi()) return false;
-    // Fresh misses, so the missed-SMS rule isn't deciding on a stale scan.
+  if (!await xiaomi.isXiaomi()) return false;
+  final (checks, sms, exempt) = await (
+    xiaomi.checks(),
+    (hasSms ?? AppPermissions.hasSms)(),
+    power.isBatteryExempt(),
+  ).wait;
+  XiaomiPromptReason decide() => XiaomiSetupPolicy.decide(
+    hasSms: sms,
+    checks: checks,
+    confirmedAt: store.confirmedAt,
+    snoozedUntil: store.snoozedUntil,
+    batteryExempt: exempt,
+    missedAt: health.missedAt,
+    now: now(),
+  );
+  var reason = decide();
+  // Only the missed-SMS rule reads misses, and it ranks last, so the inbox
+  // scan runs only when nothing else already shows the sheet.
+  if (reason == XiaomiPromptReason.none) {
     await detector.scanIfDue();
-    final checks = await xiaomi.checks();
-    final reason = XiaomiSetupPolicy.decide(
-      isXiaomi: true,
-      hasSms: await (hasSms ?? AppPermissions.hasSms)(),
-      checks: checks,
-      confirmedAt: store.confirmedAt,
-      snoozedUntil: store.snoozedUntil,
-      batteryExempt: await power.isBatteryExempt(),
-      missedAt: health.missedAt,
-      now: now(),
-    );
-    if (reason == XiaomiPromptReason.none) return false;
-    if (!context.mounted || !canPrompt()) return false;
-
-    await store.setSnoozedUntil(
-      now() + BatteryPromptPolicy.snooze.inMilliseconds,
-    );
-    if (!context.mounted || !canPrompt()) return false;
-    final done = await _showSheet(
-      context,
-      checks,
-      missed: reason == XiaomiPromptReason.missedSms,
-    );
-    if (done) await store.setConfirmedAt(now());
-    return true;
-  } finally {
-    guard.busy = false;
+    reason = decide();
   }
-}
+  if (reason == XiaomiPromptReason.none) return false;
+  if (!context.mounted || !canPrompt()) return false;
+
+  await store.setSnoozedUntil(
+    now() + BatteryPromptPolicy.snooze.inMilliseconds,
+  );
+  if (!context.mounted || !canPrompt()) return false;
+  await _present(
+    context,
+    store,
+    checks,
+    missed: reason == XiaomiPromptReason.missedSms,
+    now: now,
+  );
+  return true;
+});
 
 /// The Settings entry: shows the checklist now, whatever the pause, with the
 /// normal copy. Done still counts as confirmation.
@@ -86,30 +90,46 @@ Future<void> showXiaomiSetup(
   BuildContext context,
   WidgetRef ref, {
   int Function()? clock,
-}) async {
-  final guard = ref.read(_guardProvider);
-  if (guard.busy) return;
+}) => _exclusive(ref, ifBusy: null, () async {
   final xiaomi = ref.read(xiaomiSetupProvider);
   final store = ref.read(xiaomiSetupStoreProvider);
-  final now = clock ?? () => DateTime.now().millisecondsSinceEpoch;
+  final checks = await xiaomi.checks();
+  if (!context.mounted) return;
+  await _present(
+    context,
+    store,
+    checks,
+    missed: false,
+    now: clock ?? _wallClock,
+  );
+});
 
+int _wallClock() => DateTime.now().millisecondsSinceEpoch;
+
+/// Runs [body] holding the per-app guard, or resolves [ifBusy] without running
+/// it when a checklist is already in progress.
+Future<T> _exclusive<T>(
+  WidgetRef ref,
+  Future<T> Function() body, {
+  required T ifBusy,
+}) async {
+  final guard = ref.read(_guardProvider);
+  if (guard.busy) return ifBusy;
   guard.busy = true;
   try {
-    final checks = await xiaomi.checks();
-    if (!context.mounted) return;
-    if (await _showSheet(context, checks, missed: false)) {
-      await store.setConfirmedAt(now());
-    }
+    return await body();
   } finally {
     guard.busy = false;
   }
 }
 
-/// Resolves true when the user tapped Done.
-Future<bool> _showSheet(
+/// Shows the sheet; Done records confirmation.
+Future<void> _present(
   BuildContext context,
+  XiaomiSetupStore store,
   XiaomiChecks checks, {
   required bool missed,
+  required int Function() now,
 }) async {
   final done = await showModalBottomSheet<bool>(
     context: context,
@@ -117,7 +137,7 @@ Future<bool> _showSheet(
     isScrollControlled: true,
     builder: (_) => _XiaomiSetupSheet(initial: checks, missed: missed),
   );
-  return done ?? false;
+  if (done ?? false) await store.setConfirmedAt(now());
 }
 
 class _XiaomiSetupSheet extends ConsumerStatefulWidget {
@@ -213,7 +233,6 @@ class _XiaomiSetupSheetState extends ConsumerState<_XiaomiSetupSheet>
         const SizedBox(height: 10),
         _Row(
           name: 'Autostart',
-          onLabel: 'On',
           state: _checks.autostart,
           why: "Lets Pawlet wake up when an SMS arrives while it's closed.",
           path: 'Turn on Autostart',
@@ -222,7 +241,6 @@ class _XiaomiSetupSheetState extends ConsumerState<_XiaomiSetupSheet>
         const SizedBox(height: 10),
         _Row(
           name: 'Battery saver',
-          onLabel: 'On',
           // Apps can't read this setting.
           state: XiaomiItemState.unknown,
           why: 'Keeps HyperOS from pausing Pawlet in the background.',
@@ -245,7 +263,7 @@ class _XiaomiSetupSheetState extends ConsumerState<_XiaomiSetupSheet>
 class _Row extends StatelessWidget {
   const _Row({
     required this.name,
-    required this.onLabel,
+    this.onLabel = 'On',
     required this.state,
     required this.why,
     required this.path,
@@ -295,17 +313,7 @@ class _Row extends StatelessWidget {
                   ),
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  label,
-                  style: theme.textTheme.labelSmall?.copyWith(color: color),
-                ),
-              ),
+              FinanceBadge(label, color: color),
             ],
           ),
           if (state != XiaomiItemState.on)
