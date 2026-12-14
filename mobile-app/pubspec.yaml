@@ -45,6 +45,7 @@ dev_dependencies:
   mocktail: ^1.0.5
   sqflite_common_ffi: ^2.4.2
   flutter_launcher_icons: ^0.14.4
+  platform: ^3.2.0
 
 flutter_launcher_icons:
   android: true

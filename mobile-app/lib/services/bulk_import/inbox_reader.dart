@@ -29,9 +29,11 @@ abstract class InboxReader {
 
 /// [InboxReader] backed by the telephony plugin's content-provider query.
 ///
-/// Requires READ_SMS. A query failure yields an empty list rather than throwing:
-/// the import then reports "0 messages" instead of surfacing a platform
-/// exception to a user who was just offered a convenience feature.
+/// Requires READ_SMS. A query failure throws rather than reading as an empty
+/// inbox: an empty result would pass for a finished scan of zero messages and
+/// move the last scan time forward over messages that were never read. The
+/// import flow catches it and shows its generic "couldn't finish" sheet, so no
+/// platform message reaches the user.
 class TelephonyInboxReader implements InboxReader {
   TelephonyInboxReader({Telephony? telephony})
     : _telephony = telephony ?? Telephony.instance;
@@ -40,22 +42,17 @@ class TelephonyInboxReader implements InboxReader {
 
   @override
   Future<List<InboxMessage>> read({int? since}) async {
-    final List<SmsMessage> raw;
-    try {
-      raw = await _telephony.getInboxSms(
-        // Only the dedup-key columns: the query can return the whole inbox, so
-        // every extra projection is paid per row.
-        columns: const [SmsColumn.ADDRESS, SmsColumn.BODY, SmsColumn.DATE],
-        // Filtered by the content provider, so a "new messages only" pass never
-        // carries the rest of the inbox across the platform channel.
-        filter: since == null
-            ? null
-            : SmsFilter.where(SmsColumn.DATE).greaterThanOrEqualTo('$since'),
-        sortOrder: [OrderBy(SmsColumn.DATE, sort: Sort.ASC)],
-      );
-    } catch (_) {
-      return const [];
-    }
+    final raw = await _telephony.getInboxSms(
+      // Only the dedup-key columns: the query can return the whole inbox, so
+      // every extra projection is paid per row.
+      columns: const [SmsColumn.ADDRESS, SmsColumn.BODY, SmsColumn.DATE],
+      // Filtered by the content provider, so a "new messages only" pass never
+      // carries the rest of the inbox across the platform channel.
+      filter: since == null
+          ? null
+          : SmsFilter.where(SmsColumn.DATE).greaterThanOrEqualTo('$since'),
+      sortOrder: [OrderBy(SmsColumn.DATE, sort: Sort.ASC)],
+    );
     return [
       for (final m in raw)
         InboxMessage(
