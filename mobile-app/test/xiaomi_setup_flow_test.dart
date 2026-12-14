@@ -4,8 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/data/delivery_health_store.dart';
 import 'package:pawlet/data/xiaomi_setup_store.dart';
 import 'package:pawlet/services/battery_prompt_policy.dart';
-import 'package:pawlet/services/missed_sms_detector.dart';
-import 'package:pawlet/services/power_status.dart';
 import 'package:pawlet/services/xiaomi_setup.dart';
 import 'package:pawlet/state/auth_providers.dart';
 import 'package:pawlet/state/providers.dart';
@@ -14,6 +12,7 @@ import 'package:pawlet/ui/xiaomi_setup_flow.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/finance_overrides.dart' show FakeAuth;
+import 'support/power_fakes.dart';
 import 'support/xiaomi_fakes.dart';
 
 final _now = DateTime(2026, 12, 15, 12).millisecondsSinceEpoch;
@@ -24,24 +23,6 @@ const _missedTitle = 'Pawlet missed some bank SMS';
 const _missedLead =
     'HyperOS is likely still pausing Pawlet in the background. Check that '
     'Battery saver is set to No restrictions.';
-
-class _FakePower implements PowerStatus {
-  bool exempt = true;
-  @override
-  Future<bool> isBatteryExempt() async => exempt;
-  @override
-  Future<bool> isBackgroundRestricted() async => false;
-  @override
-  Future<bool> requestExemption() async => true;
-  @override
-  Future<bool> openSettings() async => true;
-}
-
-class _FakeDetector implements MissedSmsDetector {
-  int scans = 0;
-  @override
-  Future<void> scanIfDue() async => scans++;
-}
 
 class _Harness {
   late BuildContext context;
@@ -54,8 +35,8 @@ class _Harness {
       autostart: XiaomiItemState.on,
     ),
   );
-  final power = _FakePower();
-  final detector = _FakeDetector();
+  final power = FakePower()..exempt = true;
+  final detector = FakeDetector();
   final auth = FakeAuth(AuthStatus.unlocked);
 
   Future<bool> run({bool canPrompt = true, bool hasSms = true}) =>
@@ -112,7 +93,8 @@ void main() {
     expect(find.text('Off'), findsOneWidget);
     expect(find.text('On'), findsOneWidget);
     expect(find.text("Can't check"), findsOneWidget);
-    expect(h.detector.scans, 1);
+    // An off permission already shows the sheet, so the inbox isn't scanned.
+    expect(h.detector.scans, 0);
     expect(
       h.store.snoozedUntil,
       _now + BatteryPromptPolicy.snooze.inMilliseconds,
@@ -165,7 +147,9 @@ void main() {
     final h = await _pump(tester);
     final confirmed = _now - 3 * _day;
     await h.store.setConfirmedAt(confirmed);
-    await h.health.setMissedAt([confirmed + 1, confirmed + 2]);
+    // The misses are found by this check's own scan, not left from before.
+    h.detector.onScan = () =>
+        h.health.setMissedAt([confirmed + 1, confirmed + 2]);
     h.xiaomi.current = const XiaomiChecks(
       notificationSms: XiaomiItemState.on,
       autostart: XiaomiItemState.on,
@@ -174,6 +158,7 @@ void main() {
     final shown = h.run();
     await tester.pumpAndSettle();
 
+    expect(h.detector.scans, 1);
     expect(find.text(_missedTitle), findsOneWidget);
     expect(find.text(_missedLead), findsOneWidget);
     expect(find.text(_normalTitle), findsNothing);
@@ -278,6 +263,8 @@ void main() {
     expect(await shown, isFalse);
     expect(find.text(_normalTitle), findsNothing);
     expect(h.store.snoozedUntil, isNull);
+    // Other phones never pay for the inbox scan.
+    expect(h.detector.scans, 0);
   });
 
   testWidgets('a blocked prompt shows nothing and keeps no pause', (

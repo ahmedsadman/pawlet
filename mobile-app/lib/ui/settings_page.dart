@@ -17,6 +17,7 @@ import 'security/change_pin_screen.dart';
 import 'settings/byok_section.dart';
 import 'settings/expense_categories_page.dart';
 import 'settings/llm_opt_out_tile.dart';
+import 'widgets/finance/finance_badge.dart';
 import 'xiaomi_setup_flow.dart';
 
 /// Settings tab: bank management, background-delivery help, security, and
@@ -299,12 +300,12 @@ class _XiaomiSetupTileState extends ConsumerState<_XiaomiSetupTile>
   // before any trip to Xiaomi's settings.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted) {
-      setState(() {
-        _checks = _load();
-      });
-    }
+    if (state == AppLifecycleState.resumed && mounted) _reload();
   }
+
+  void _reload() => setState(() {
+    _checks = _load();
+  });
 
   Future<XiaomiChecks?> _load() async {
     final setup = ref.read(xiaomiSetupProvider);
@@ -314,10 +315,7 @@ class _XiaomiSetupTileState extends ConsumerState<_XiaomiSetupTile>
 
   Future<void> _open() async {
     await showXiaomiSetup(context, ref);
-    if (!mounted) return;
-    setState(() {
-      _checks = _load();
-    });
+    if (mounted) _reload();
   }
 
   @override
@@ -341,24 +339,10 @@ class _XiaomiSetupTileState extends ConsumerState<_XiaomiSetupTile>
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (off > 0)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.error,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      '$off off',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onError,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
+                if (off > 0) ...[
+                  FinanceBadge('$off off', color: theme.colorScheme.error),
+                  const SizedBox(width: 4),
+                ],
                 const Icon(Icons.chevron_right),
               ],
             ),

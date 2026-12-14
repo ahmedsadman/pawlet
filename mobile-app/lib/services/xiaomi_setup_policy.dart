@@ -21,8 +21,8 @@ enum XiaomiPromptReason {
 /// When to show the Xiaomi checklist. Pure, so the rules are tested without a
 /// device.
 abstract final class XiaomiSetupPolicy {
+  /// Callers decide only on Xiaomi phones (see [XiaomiSetup.isXiaomi]).
   static XiaomiPromptReason decide({
-    required bool isXiaomi,
     required bool hasSms,
     required XiaomiChecks checks,
     required int? confirmedAt,
@@ -31,7 +31,7 @@ abstract final class XiaomiSetupPolicy {
     required List<int> missedAt,
     required int now,
   }) {
-    if (!isXiaomi || !hasSms) return XiaomiPromptReason.none;
+    if (!hasSms) return XiaomiPromptReason.none;
     if (snoozedUntil != null && now < snoozedUntil) {
       return XiaomiPromptReason.none;
     }

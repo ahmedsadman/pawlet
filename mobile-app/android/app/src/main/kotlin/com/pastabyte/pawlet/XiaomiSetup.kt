@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
+import java.lang.reflect.Method
 
 /**
  * MIUI/HyperOS-only settings that can keep bank SMS from reaching Pawlet even
@@ -32,12 +33,31 @@ object XiaomiSetup {
      * Android One phones run stock Android, and MIUI ports exist on other
      * hardware.
      */
-    fun isXiaomi(): Boolean = try {
-        Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) &&
-            (systemProperty("ro.miui.ui.version.name").isNotEmpty() ||
-                systemProperty("ro.mi.os.version.name").isNotEmpty())
-    } catch (_: Throwable) {
-        false
+    fun isXiaomi(): Boolean = xiaomi
+
+    // Fixed for the life of the process, so read once.
+    private val xiaomi: Boolean by lazy {
+        try {
+            Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) &&
+                (systemProperty("ro.miui.ui.version.name").isNotEmpty() ||
+                    systemProperty("ro.mi.os.version.name").isNotEmpty())
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    // Null when the hidden API is missing or blocked; looked up once.
+    private val checkOpNoThrow: Method? by lazy {
+        try {
+            AppOpsManager::class.java.getMethod(
+                "checkOpNoThrow",
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                String::class.java,
+            )
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     /**
@@ -46,15 +66,10 @@ object XiaomiSetup {
      * phone that isn't Xiaomi. Null never makes Pawlet nag.
      */
     fun checkOp(context: Context, op: Int): Boolean? {
-        if (!isXiaomi()) return null
+        if (!xiaomi) return null
+        val method = checkOpNoThrow ?: return null
         return try {
             val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-            val method = AppOpsManager::class.java.getMethod(
-                "checkOpNoThrow",
-                Int::class.javaPrimitiveType,
-                Int::class.javaPrimitiveType,
-                String::class.java,
-            )
             when (method.invoke(appOps, op, Process.myUid(), context.packageName) as Int) {
                 AppOpsManager.MODE_ALLOWED -> true
                 AppOpsManager.MODE_IGNORED -> false

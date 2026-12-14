@@ -13,7 +13,6 @@ const _allOn = XiaomiChecks(
 );
 
 XiaomiPromptReason _decide({
-  bool isXiaomi = true,
   bool hasSms = true,
   XiaomiChecks checks = _allOn,
   int? confirmedAt = -1,
@@ -21,7 +20,6 @@ XiaomiPromptReason _decide({
   bool batteryExempt = true,
   List<int> missedAt = const [],
 }) => XiaomiSetupPolicy.decide(
-  isXiaomi: isXiaomi,
   hasSms: hasSms,
   checks: checks,
   // -1 stands for the default "confirmed 3 days ago", so null stays expressible.
@@ -40,13 +38,6 @@ void main() {
 
   test('nothing to do when all is on and confirmed', () {
     expect(_decide(), XiaomiPromptReason.none);
-  });
-
-  test('not Xiaomi never prompts', () {
-    expect(
-      _decide(isXiaomi: false, checks: smsOff, confirmedAt: null),
-      XiaomiPromptReason.none,
-    );
   });
 
   test('no SMS permission never prompts', () {

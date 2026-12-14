@@ -3,55 +3,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/data/delivery_health_store.dart';
 import 'package:pawlet/services/battery_prompt_policy.dart';
-import 'package:pawlet/services/missed_sms_detector.dart';
-import 'package:pawlet/services/power_status.dart';
 import 'package:pawlet/state/providers.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
 import 'package:pawlet/ui/battery_prompt_flow.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/power_fakes.dart';
+
 final _now = DateTime(2026, 10, 21, 12).millisecondsSinceEpoch;
 const _day = 24 * 60 * 60 * 1000;
-
-class _FakePower implements PowerStatus {
-  bool exempt = false;
-  bool restricted = false;
-  bool grant = true;
-  int requestCalls = 0;
-  int settingsCalls = 0;
-
-  @override
-  Future<bool> isBatteryExempt() async => exempt;
-  @override
-  Future<bool> isBackgroundRestricted() async => restricted;
-  @override
-  Future<bool> requestExemption() async {
-    requestCalls++;
-    return grant;
-  }
-
-  @override
-  Future<bool> openSettings() async {
-    settingsCalls++;
-    return true;
-  }
-}
-
-class _FakeDetector implements MissedSmsDetector {
-  int scans = 0;
-  void Function()? onScan;
-  @override
-  Future<void> scanIfDue() async {
-    scans++;
-    onScan?.call();
-  }
-}
 
 class _Harness {
   _Harness(this.store, this.power, this.detector);
   final DeliveryHealthStore store;
-  final _FakePower power;
-  final _FakeDetector detector;
+  final FakePower power;
+  final FakeDetector detector;
   late BuildContext context;
   late WidgetRef ref;
 
@@ -72,7 +38,7 @@ Future<_Harness> _pump(
   SharedPreferences.setMockInitialValues({});
   final store = DeliveryHealthStore(await SharedPreferences.getInstance());
   await store.setMissedAt(misses);
-  final harness = _Harness(store, _FakePower(), _FakeDetector());
+  final harness = _Harness(store, FakePower(), FakeDetector());
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -246,8 +212,8 @@ void main() {
     final store = DeliveryHealthStore(await SharedPreferences.getInstance());
     await store.setMissedAt(twoMisses);
     var allowed = true;
-    final detector = _FakeDetector()..onScan = () => allowed = false;
-    final harness = _Harness(store, _FakePower(), detector);
+    final detector = FakeDetector()..onScan = () => allowed = false;
+    final harness = _Harness(store, FakePower(), detector);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
