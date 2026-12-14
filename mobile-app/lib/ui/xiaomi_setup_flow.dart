@@ -140,6 +140,15 @@ class _XiaomiSetupSheetState extends ConsumerState<_XiaomiSetupSheet>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // The listener in build only sees changes, so a lock that landed between
+    // the push and this first build would leave the sheet over the lock
+    // overlay. Checked after the frame because a route can't pop mid-build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(authControllerProvider).status != AuthStatus.unlocked) {
+        _close();
+      }
+    });
   }
 
   @override
@@ -169,6 +178,7 @@ class _XiaomiSetupSheetState extends ConsumerState<_XiaomiSetupSheet>
   Widget build(BuildContext context) {
     // The lock overlay lives inside the home route, under this sheet, so a
     // re-lock (screen off during an Open round trip) must take the sheet down.
+    // A lock that landed before the first build is caught in initState.
     ref.listen(authControllerProvider, (_, next) {
       if (next.status != AuthStatus.unlocked) _close();
     });

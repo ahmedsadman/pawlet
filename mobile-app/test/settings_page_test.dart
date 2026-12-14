@@ -505,6 +505,38 @@ void main() {
       expect(find.text('2 off'), findsOneWidget);
     });
 
+    testWidgets('the badge refreshes when the app resumes', (tester) async {
+      final xiaomi = FakeXiaomiSetup(
+        checks: const XiaomiChecks(
+          notificationSms: XiaomiItemState.off,
+          autostart: XiaomiItemState.off,
+        ),
+      );
+      final (widget, _) = await _app([
+        xiaomiSetupProvider.overrideWithValue(xiaomi),
+      ]);
+      await tester.pumpWidget(widget);
+      await tester.pumpAndSettle();
+      await scrollToBattery(tester);
+      expect(find.text('2 off'), findsOneWidget);
+
+      // Fixed in Xiaomi's settings (e.g. from the launch checklist).
+      xiaomi.current = const XiaomiChecks(
+        notificationSms: XiaomiItemState.on,
+        autostart: XiaomiItemState.off,
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      // Other sections can re-lay out on resume; bring the tile back into view.
+      await tester.dragUntilVisible(
+        find.text('Xiaomi setup'),
+        find.byType(ListView),
+        const Offset(0, 100),
+      );
+      expect(find.text('1 off'), findsOneWidget);
+    });
+
     testWidgets('no badge when nothing checkable is off', (tester) async {
       final (widget, _) = await _app([
         xiaomiSetupProvider.overrideWithValue(FakeXiaomiSetup()),
