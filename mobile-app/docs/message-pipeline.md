@@ -471,8 +471,8 @@ the broadcast never arrives. The SMS still lands in the phone's inbox, but Pawle
 stores it, and nothing re-reads the inbox afterwards (apart from the one-off import in
 [Backup & Restore](backup-restore.md)).
 
-**Detecting a miss.** The scan runs when the battery check runs on launch or resume,
-at most once per scan gap. `MissedSmsDetector` (`lib/services/missed_sms_detector.dart`)
+**Detecting a miss.** The scan runs when the battery check or the Xiaomi checklist
+check (below) runs on launch or resume, at most once per scan gap. `MissedSmsDetector` (`lib/services/missed_sms_detector.dart`)
 compares the inbox with `sms_records`:
 
 - It reads only inbox messages received after a watermark (where the last scan stopped)
@@ -513,12 +513,44 @@ snooze for as long as the evidence holds.
 
 **Fitting in with the other sheets** (`lib/app.dart`, `lib/ui/battery_prompt_flow.dart`):
 at most one sheet goes up per launch or resume, and the battery sheet is last. On launch
-it is skipped if the SMS disclosure, the inbox import offer, or an update offer (see
-[App updates](app-updates.md)) showed; on resume, if the update check showed anything
-(including when another update check is already in flight). It waits until the app is
+it is skipped if the SMS disclosure, the Xiaomi checklist, the inbox import offer, or an
+update offer (see [App updates](app-updates.md)) showed; on resume, if the Xiaomi
+checklist or the update check showed anything (including when another check is already
+in flight). It waits until the app is
 unlocked, and skips if an inbox import is running or anything is open above the home
 screen; a skipped turn doesn't count, so the next resume tries again. The Restricted
 verdict requires SMS permission.
+
+### Xiaomi setup checklist
+
+On MIUI/HyperOS, three Xiaomi-only settings can stop capture even with SMS permission
+granted and battery optimization off: **Notification SMS** (a Xiaomi permission that
+withholds bank and service SMS), **Autostart** (whether a closed app may be started for
+the broadcast) and Xiaomi's own per-app **Battery saver**. A checklist sheet shows each
+one's state and opens the matching Xiaomi screen, falling back to App info.
+
+- **Who sees it:** a Xiaomi-made phone running MIUI or HyperOS, with SMS permission. The
+  native side is `XiaomiSetup.kt`, next to `MainActivity`, on the `pawlet/xiaomi`
+  channel (`lib/services/xiaomi_setup.dart`).
+- **What it can read:** Notification SMS and Autostart come from undocumented MIUI
+  AppOps codes. Only a clear "denied" reads as *Off*; anything else reads as *Can't
+  check*. The battery saver can never be read.
+- **When it shows** (`lib/services/xiaomi_setup_policy.dart`): when Notification SMS or
+  Autostart is Off; when the user has never tapped **Done**; or when bank SMS were
+  missed (same threshold and window as the battery prompt) after the last **Done**
+  while battery optimization is already off. The last case uses its own title, which
+  points at the battery saver. With optimization still on, the battery prompt keeps
+  those misses.
+- **Pause:** showing the sheet pauses it for the battery prompt's snooze, so **Remind me
+  later**, a swipe, and **Done** with something still Off all bring it back later. The
+  state lives in `lib/data/xiaomi_setup_store.dart` (SharedPreferences, outside Backup &
+  Restore).
+- **Order:** on launch it goes right after the SMS step, before the inbox import offer;
+  on resume it goes before the update check. Gating matches the battery prompt
+  (`lib/ui/xiaomi_setup_flow.dart`). The sheet refreshes its states when the app comes
+  back from Xiaomi's settings, and closes itself if the app re-locks.
+- **Settings:** Xiaomi phones get a **Xiaomi setup** tile under Background delivery, with
+  a count of settings known to be Off. It opens the sheet regardless of the pause.
 
 ## Tuning constants
 
