@@ -77,9 +77,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       return;
     }
     if (!mounted) return;
-    final accepted = await confirmBulkImport(context);
-    if (!accepted || !mounted) return;
-    await runBulkImport(context, ref);
+    final last = ref.read(settingsRepositoryProvider).lastInboxScanAt;
+    final choice = await confirmBulkImport(context, lastScanAt: last);
+    if (choice == BulkImportChoice.cancel || !mounted) return;
+    await runBulkImport(
+      context,
+      ref,
+      since: choice == BulkImportChoice.newOnly ? last : null,
+    );
   }
 
   Future<void> _setBiometric(bool value) async {

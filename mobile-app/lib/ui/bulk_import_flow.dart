@@ -9,25 +9,47 @@ import '../state/bulk_import_providers.dart';
 import '../state/finance_providers.dart';
 import '../state/messages_providers.dart';
 import '../state/providers.dart';
+import '../utils/time_format.dart';
 import 'banks_page.dart';
 import 'widgets/sheet_parts.dart';
 
-/// Offers the inbox import. Resolves true when the user accepts.
-Future<bool> confirmBulkImport(BuildContext context) async {
-  final accepted = await showModalBottomSheet<bool>(
+/// What the user picked on the import offer.
+enum BulkImportChoice { cancel, full, newOnly }
+
+/// Offers the inbox import.
+///
+/// [lastScanAt] is the start of the last finished scan; Settings passes it and
+/// the first-launch offer does not. When given, the sheet adds a default-on
+/// "Scan only new messages" switch. A time in the future (the clock was set
+/// back since) is treated as no scan, because reading from it would find
+/// nothing — the user gets today's sheet and a full scan.
+Future<BulkImportChoice> confirmBulkImport(
+  BuildContext context, {
+  DateTime? lastScanAt,
+}) async {
+  final usable = lastScanAt != null && !lastScanAt.isAfter(DateTime.now())
+      ? lastScanAt
+      : null;
+  final choice = await showModalBottomSheet<BulkImportChoice>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
-    builder: (_) => const _ImportOfferSheet(),
+    builder: (_) => _ImportOfferSheet(lastScanAt: usable),
   );
-  return accepted ?? false;
+  return choice ?? BulkImportChoice.cancel;
 }
 
 /// Runs the import behind a blocking progress dialog, then shows the summary.
 ///
 /// The queue is paused for the duration and the dialog is barrier-locked with
 /// back disabled, so this really is the only thing happening in the app.
-Future<void> runBulkImport(BuildContext context, WidgetRef ref) async {
+///
+/// [since] limits the pass to messages received from then on.
+Future<void> runBulkImport(
+  BuildContext context,
+  WidgetRef ref, {
+  DateTime? since,
+}) async {
   final progress = ValueNotifier<_Progress>(const _Progress(0, 0));
   var cancelled = false;
 
@@ -62,6 +84,7 @@ Future<void> runBulkImport(BuildContext context, WidgetRef ref) async {
     result = await ref
         .read(bulkImportServiceProvider)
         .run(
+          since: since?.millisecondsSinceEpoch,
           onProgress: (done, total) => progress.value = _Progress(done, total),
           isCancelled: () => cancelled,
         );
@@ -123,11 +146,23 @@ class _Progress {
   final int total;
 }
 
-class _ImportOfferSheet extends StatelessWidget {
-  const _ImportOfferSheet();
+class _ImportOfferSheet extends StatefulWidget {
+  const _ImportOfferSheet({this.lastScanAt});
+
+  /// Start of the last finished scan; null hides the "new messages" switch.
+  final DateTime? lastScanAt;
+
+  @override
+  State<_ImportOfferSheet> createState() => _ImportOfferSheetState();
+}
+
+class _ImportOfferSheetState extends State<_ImportOfferSheet> {
+  // On every time the sheet opens: the frequent re-scan is the common case.
+  bool _newOnly = true;
 
   @override
   Widget build(BuildContext context) {
+    final lastScanAt = widget.lastScanAt;
     return SheetBody(
       children: [
         const SheetIcon(Icons.inbox_outlined),
@@ -162,19 +197,40 @@ class _ImportOfferSheet extends StatelessWidget {
               'Keep Pawlet open while it runs; the rest of the app pauses '
               'until it finishes.',
         ),
-        const SizedBox(height: 10),
-        const SheetNoteRow(
-          icon: Icons.settings_outlined,
-          text:
-              'Find this again under Settings → Data → Import existing '
-              'messages.',
-        ),
+        // Only Settings passes a last scan, and there the pointer back to
+        // Settings is redundant.
+        if (lastScanAt == null) ...[
+          const SizedBox(height: 10),
+          const SheetNoteRow(
+            icon: Icons.settings_outlined,
+            text:
+                'Find this again under Settings → Data → Import existing '
+                'messages.',
+          ),
+        ] else ...[
+          const SizedBox(height: 20),
+          const Divider(height: 1),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Scan only new messages'),
+            subtitle: Text(
+              'Since ${dateTimeLabel(lastScanAt)}. Turn off after adding a '
+              'card, so older bills get picked up.',
+            ),
+            value: _newOnly,
+            onChanged: (value) => setState(() => _newOnly = value),
+          ),
+        ],
         const SizedBox(height: 24),
         SheetActions(
           primary: 'Import now',
-          onPrimary: () => Navigator.of(context).pop(true),
+          onPrimary: () => Navigator.of(context).pop(
+            lastScanAt != null && _newOnly
+                ? BulkImportChoice.newOnly
+                : BulkImportChoice.full,
+          ),
           secondary: 'Not now',
-          onSecondary: () => Navigator.of(context).pop(false),
+          onSecondary: () => Navigator.of(context).pop(BulkImportChoice.cancel),
         ),
       ],
     );

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/services/bulk_import/bulk_import_service.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
 import 'package:pawlet/ui/bulk_import_flow.dart';
+import 'package:pawlet/utils/time_format.dart';
 
 Widget _host(void Function(BuildContext) onTap) => ProviderScope(
   child: MaterialApp(
@@ -25,7 +26,7 @@ void main() {
   testWidgets('the offer sheet states the on-device-only terms', (
     tester,
   ) async {
-    bool? answer;
+    BulkImportChoice? answer;
     await tester.pumpWidget(
       _host((context) async => answer = await confirmBulkImport(context)),
     );
@@ -54,11 +55,11 @@ void main() {
 
     await tester.tap(find.text('Not now'));
     await tester.pumpAndSettle();
-    expect(answer, isFalse);
+    expect(answer, BulkImportChoice.cancel);
   });
 
   testWidgets('dismissing the offer sheet counts as declining', (tester) async {
-    bool? answer;
+    BulkImportChoice? answer;
     await tester.pumpWidget(
       _host((context) async => answer = await confirmBulkImport(context)),
     );
@@ -70,11 +71,11 @@ void main() {
     // instead of dismissing.)
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
-    expect(answer, isFalse);
+    expect(answer, BulkImportChoice.cancel);
   });
 
   testWidgets('the offer sheet reports acceptance', (tester) async {
-    bool? answer;
+    BulkImportChoice? answer;
     await tester.pumpWidget(
       _host((context) async => answer = await confirmBulkImport(context)),
     );
@@ -83,7 +84,7 @@ void main() {
 
     await tester.tap(find.text('Import now'));
     await tester.pumpAndSettle();
-    expect(answer, isTrue);
+    expect(answer, BulkImportChoice.full);
   });
 
   testWidgets('the summary shows both totals and both caveats', (tester) async {
@@ -163,5 +164,83 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Import stopped'), findsOneWidget);
+  });
+
+  group('scan only new messages', () {
+    final lastScan = DateTime.now().subtract(const Duration(days: 1));
+
+    testWidgets('with no last scan there is no switch', (tester) async {
+      await tester.pumpWidget(_host((context) => confirmBulkImport(context)));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Scan only new messages'), findsNothing);
+      expect(find.textContaining('Settings → Data'), findsOneWidget);
+    });
+
+    testWidgets('with a last scan the switch is on and shows the time', (
+      tester,
+    ) async {
+      BulkImportChoice? answer;
+      await tester.pumpWidget(
+        _host(
+          (context) async =>
+              answer = await confirmBulkImport(context, lastScanAt: lastScan),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Scan only new messages'), findsOneWidget);
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+      expect(
+        find.text(
+          'Since ${dateTimeLabel(lastScan)}. Turn off after adding a card, '
+          'so older bills get picked up.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Settings → Data'), findsNothing);
+
+      await tester.ensureVisible(find.text('Import now'));
+      await tester.tap(find.text('Import now'));
+      await tester.pumpAndSettle();
+      expect(answer, BulkImportChoice.newOnly);
+    });
+
+    testWidgets('turning the switch off asks for a full scan', (tester) async {
+      BulkImportChoice? answer;
+      await tester.pumpWidget(
+        _host(
+          (context) async =>
+              answer = await confirmBulkImport(context, lastScanAt: lastScan),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byType(Switch));
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Import now'));
+      await tester.tap(find.text('Import now'));
+      await tester.pumpAndSettle();
+      expect(answer, BulkImportChoice.full);
+    });
+
+    testWidgets('a last scan in the future shows no switch', (tester) async {
+      await tester.pumpWidget(
+        _host(
+          (context) => confirmBulkImport(
+            context,
+            lastScanAt: DateTime.now().add(const Duration(days: 1)),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Scan only new messages'), findsNothing);
+    });
   });
 }
