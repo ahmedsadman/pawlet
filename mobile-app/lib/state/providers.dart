@@ -13,6 +13,7 @@ import '../data/finance_repository.dart';
 import '../data/secure_store.dart';
 import '../data/settings_repository.dart';
 import '../data/sms_repository.dart';
+import '../data/xiaomi_setup_store.dart';
 import '../services/app_services.dart';
 import '../services/app_update_service.dart';
 import '../services/background_worker.dart';
@@ -21,6 +22,7 @@ import '../services/llm/key_validator.dart';
 import '../services/llm/llm_mode.dart';
 import '../services/missed_sms_detector.dart';
 import '../services/power_status.dart';
+import '../services/xiaomi_setup.dart';
 import '../services/processing_service.dart';
 import '../services/sms_listener.dart';
 
@@ -210,6 +212,13 @@ final deliveryHealthStoreProvider = Provider<DeliveryHealthStore>(
 );
 
 final powerStatusProvider = Provider<PowerStatus>((ref) => PowerStatus());
+
+/// MIUI/HyperOS settings that can block SMS capture. UI isolate only.
+final xiaomiSetupProvider = Provider<XiaomiSetup>((ref) => XiaomiSetup());
+
+final xiaomiSetupStoreProvider = Provider<XiaomiSetupStore>(
+  (ref) => XiaomiSetupStore(ref.watch(sharedPreferencesProvider)),
+);
 
 /// Compares the phone inbox with captured SMS. UI isolate only.
 final missedSmsDetectorProvider = Provider<MissedSmsDetector>(
