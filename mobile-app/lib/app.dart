@@ -24,6 +24,7 @@ import 'ui/security/lock_screen.dart';
 import 'ui/security/setup_pin_screen.dart';
 import 'ui/settings_page.dart';
 import 'ui/stats_page.dart';
+import 'ui/xiaomi_setup_flow.dart';
 
 class PawletApp extends StatelessWidget {
   const PawletApp({super.key});
@@ -200,6 +201,9 @@ class _RootShellState extends ConsumerState<RootShell>
     // Again after the pass: the early call skips the ineligible sync if it
     // found the pass running.
     if (mounted) await _refreshLlmNetwork();
+    // Right after the SMS step: on Xiaomi phones, capture can't work until
+    // these settings are fixed, so they go ahead of everything optional.
+    if (granted && await _offerXiaomiSetup()) prompted = true;
     if (await _offerInboxImport()) prompted = true;
     _bootstrapped = true;
     if (await _showFeaturePopup()) prompted = true;
@@ -319,6 +323,24 @@ class _RootShellState extends ConsumerState<RootShell>
     );
   }
 
+  /// Offers the Xiaomi setup checklist when it's due (see
+  /// [runXiaomiSetupCheck]); a no-op on other phones. Same gating as the
+  /// battery offer. Resolves true when it showed, or when a checklist is
+  /// already up, so callers don't stack another sheet.
+  Future<bool> _offerXiaomiSetup() async {
+    await ref.read(authControllerProvider.notifier).resumeSettled;
+    if (!mounted || !await _awaitUnlocked() || !mounted) return false;
+    return runXiaomiSetupCheck(
+      context,
+      ref,
+      canPrompt: () =>
+          mounted &&
+          ref.read(authControllerProvider).status == AuthStatus.unlocked &&
+          !ref.read(processingServiceProvider).isPaused &&
+          !Navigator.of(context).canPop(),
+    );
+  }
+
   /// Completes true once the app is unlocked, false if it stays locked for
   /// [_unlockWait] (so a lock screen left open doesn't keep a future alive).
   Future<bool> _awaitUnlocked() async {
@@ -384,10 +406,13 @@ class _RootShellState extends ConsumerState<RootShell>
         // download is known. The snooze and the busy guard keep it from
         // nagging.
         //
-        // The battery offer goes after it, and only when it showed nothing:
-        // at most one sheet per resume.
+        // The Xiaomi checklist goes first (it also refreshes after a trip to
+        // Xiaomi's settings), and the battery offer goes after the update
+        // check, each only when nothing before it showed: at most one sheet
+        // per resume.
         if (_bootstrapped) {
           unawaited(() async {
+            if (await _offerXiaomiSetup()) return;
             if (!await _checkForAppUpdate()) await _offerBatteryExemption();
           }());
         }

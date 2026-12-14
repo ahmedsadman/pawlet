@@ -8,6 +8,7 @@ import 'package:pawlet/models/finance/category.dart';
 import 'package:pawlet/services/app_update_service.dart';
 import 'package:pawlet/services/llm/llm_mode.dart';
 import 'package:pawlet/services/privacy_policy.dart';
+import 'package:pawlet/services/xiaomi_setup.dart';
 import 'package:pawlet/state/finance_providers.dart';
 import 'package:pawlet/state/providers.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
@@ -15,6 +16,7 @@ import 'package:pawlet/ui/settings_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/play_update_fakes.dart';
+import 'support/xiaomi_fakes.dart';
 
 Future<(Widget, ProviderContainer)> _app(
   List<Override> extra, {
@@ -469,5 +471,61 @@ void main() {
       const Offset(0, -200),
     );
     expect(find.text('Check for updates'), findsNothing);
+  });
+
+  group('Xiaomi setup tile', () {
+    Future<void> scrollToBattery(WidgetTester tester) =>
+        tester.dragUntilVisible(
+          find.text('Disable battery optimization'),
+          find.byType(ListView),
+          const Offset(0, -200),
+        );
+
+    testWidgets('Xiaomi phones get the setup tile with an off badge', (
+      tester,
+    ) async {
+      final xiaomi = FakeXiaomiSetup(
+        checks: const XiaomiChecks(
+          notificationSms: XiaomiItemState.off,
+          autostart: XiaomiItemState.off,
+        ),
+      );
+      final (widget, _) = await _app([
+        xiaomiSetupProvider.overrideWithValue(xiaomi),
+      ]);
+      await tester.pumpWidget(widget);
+      await tester.pumpAndSettle();
+      await scrollToBattery(tester);
+
+      expect(find.text('Xiaomi setup'), findsOneWidget);
+      expect(
+        find.text('Notification SMS, Autostart and Battery saver'),
+        findsOneWidget,
+      );
+      expect(find.text('2 off'), findsOneWidget);
+    });
+
+    testWidgets('no badge when nothing checkable is off', (tester) async {
+      final (widget, _) = await _app([
+        xiaomiSetupProvider.overrideWithValue(FakeXiaomiSetup()),
+      ]);
+      await tester.pumpWidget(widget);
+      await tester.pumpAndSettle();
+      await scrollToBattery(tester);
+
+      expect(find.text('Xiaomi setup'), findsOneWidget);
+      expect(find.textContaining(' off'), findsNothing);
+    });
+
+    testWidgets('no Xiaomi tile on other phones', (tester) async {
+      final (widget, _) = await _app([
+        xiaomiSetupProvider.overrideWithValue(FakeXiaomiSetup(xiaomi: false)),
+      ]);
+      await tester.pumpWidget(widget);
+      await tester.pumpAndSettle();
+      await scrollToBattery(tester);
+
+      expect(find.text('Xiaomi setup'), findsNothing);
+    });
   });
 }

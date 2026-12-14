@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../services/llm/llm_mode.dart';
 import '../services/permissions.dart';
 import '../services/privacy_policy.dart';
+import '../services/xiaomi_setup.dart';
 import '../state/auth_providers.dart';
 import '../state/providers.dart';
 import 'app_update_flow.dart';
@@ -16,6 +17,7 @@ import 'security/change_pin_screen.dart';
 import 'settings/byok_section.dart';
 import 'settings/expense_categories_page.dart';
 import 'settings/llm_opt_out_tile.dart';
+import 'xiaomi_setup_flow.dart';
 
 /// Settings tab: bank management, background-delivery help, security, and
 /// privacy. The privacy copy and the key input both follow the resolved
@@ -175,6 +177,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           const Divider(height: 32),
           Text('Background delivery', style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
+          const _XiaomiSetupTile(),
           Text(
             'Disable battery optimization so Pawlet can keep processing messages '
             'in the background.',
@@ -261,6 +264,80 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Xiaomi-only entry to the setup checklist. Renders nothing on other phones.
+/// The badge counts settings known to be off; unknown ones never count.
+class _XiaomiSetupTile extends ConsumerStatefulWidget {
+  const _XiaomiSetupTile();
+
+  @override
+  ConsumerState<_XiaomiSetupTile> createState() => _XiaomiSetupTileState();
+}
+
+class _XiaomiSetupTileState extends ConsumerState<_XiaomiSetupTile> {
+  /// Null on non-Xiaomi phones.
+  late Future<XiaomiChecks?> _checks = _load();
+
+  Future<XiaomiChecks?> _load() async {
+    final setup = ref.read(xiaomiSetupProvider);
+    if (!await setup.isXiaomi()) return null;
+    return setup.checks();
+  }
+
+  Future<void> _open() async {
+    await showXiaomiSetup(context, ref);
+    if (mounted) setState(() => _checks = _load());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return FutureBuilder<XiaomiChecks?>(
+      future: _checks,
+      builder: (context, snapshot) {
+        final checks = snapshot.data;
+        if (checks == null) return const SizedBox.shrink();
+        final off = checks.offCount;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.shield_outlined),
+            title: const Text('Xiaomi setup'),
+            subtitle: const Text(
+              'Notification SMS, Autostart and Battery saver',
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (off > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.error,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '$off off',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onError,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                const Icon(Icons.chevron_right),
+              ],
+            ),
+            onTap: _open,
+          ),
+        );
+      },
     );
   }
 }
