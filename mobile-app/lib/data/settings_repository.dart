@@ -22,6 +22,7 @@ class SettingsRepository {
   static const _kHistoryHintSeen = 'history_hint_seen_v2';
   static const _kBillActionsHintSeen = 'bill_actions_hint_seen';
   static const _kBulkImportOffered = 'bulk_import_offered';
+  static const _kLastInboxScanAt = 'last_inbox_scan_at';
   static const _kLlmEnabled = 'llm_enabled';
   static const _kInstalledFromPlay = 'installed_from_play';
   static const _kAttestationIneligible = 'attestation_ineligible';
@@ -95,6 +96,22 @@ class SettingsRepository {
   bool get bulkImportOffered => _prefs.getBool(_kBulkImportOffered) ?? false;
   Future<void> setBulkImportOffered(bool value) =>
       _prefs.setBool(_kBulkImportOffered, value);
+
+  /// When the last inbox import that ran to completion *started*. Null until
+  /// one finishes; a stopped or failed pass never sets it. Settings offers a
+  /// "new messages only" import reading from this time on.
+  ///
+  /// Install-local like [installedFromPlay]: it describes this phone's inbox,
+  /// so it stays out of Backup & Restore. A restore clears it instead (see
+  /// `BackupService.importJson`).
+  DateTime? get lastInboxScanAt {
+    final ms = _prefs.getInt(_kLastInboxScanAt);
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  Future<void> setLastInboxScanAt(DateTime at) =>
+      _prefs.setInt(_kLastInboxScanAt, at.millisecondsSinceEpoch);
+  Future<void> clearLastInboxScanAt() => _prefs.remove(_kLastInboxScanAt);
 
   /// The user's LLM switch. Off moves a proxy-eligible install to
   /// `LlmMode.optedOut`; other modes ignore it (see `resolveLlmMode`).

@@ -87,6 +87,22 @@ void main() {
     expect(r.bulkImportOffered, isTrue);
   });
 
+  test('lastInboxScanAt defaults null, persists, and clears', () async {
+    final r = await repo();
+    expect(r.lastInboxScanAt, isNull);
+    final at = DateTime.fromMillisecondsSinceEpoch(1765800000000);
+    await r.setLastInboxScanAt(at);
+    expect(r.lastInboxScanAt, at);
+    await r.clearLastInboxScanAt();
+    expect(r.lastInboxScanAt, isNull);
+  });
+
+  test('lastInboxScanAt is install-local, not part of a backup', () async {
+    final r = await repo();
+    await r.setLastInboxScanAt(DateTime.fromMillisecondsSinceEpoch(1000));
+    expect(r.exportAll().containsKey('last_inbox_scan_at'), isFalse);
+  });
+
   group('llmEnabled', () {
     test('llmEnabled defaults to true', () async {
       final r = await repo();

@@ -80,6 +80,17 @@ void main() {
     await db.close();
   });
 
+  test('a restore clears the last inbox scan time', () async {
+    final prefs = await settings({'last_inbox_scan_at': 1765800000000});
+    final db = await openTestDb();
+    final json = await BackupService(db: db, settings: prefs).exportJson();
+
+    await BackupService(db: db, settings: prefs).importJson(json);
+    expect(prefs.lastInboxScanAt, isNull);
+
+    await db.close();
+  });
+
   test('rejects an unknown backup version', () async {
     final db = await openTestDb();
     final svc = BackupService(db: db, settings: await settings());
