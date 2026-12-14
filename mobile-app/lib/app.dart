@@ -252,8 +252,10 @@ class _RootShellState extends ConsumerState<RootShell>
     await settings.setBulkImportOffered(true);
     if (!mounted) return false;
 
-    final accepted = await confirmBulkImport(context);
-    if (!accepted || !mounted) return true;
+    // No last scan passed: the first-launch offer never shows the
+    // "new messages only" switch.
+    final choice = await confirmBulkImport(context);
+    if (choice == BulkImportChoice.cancel || !mounted) return true;
     await runBulkImport(context, ref);
     return true;
   }

@@ -46,10 +46,19 @@ sender and body within a 15-second window — wide enough to absorb the clock
 difference between the live listener and the inbox — so nothing imports twice;
 meanwhile anything that produced no record is retried, and records left attached
 to no account are re-checked against the accounts that exist now. So the fix for
-a missing card is to add it and import again. Only messages a model already
-judged non-financial are skipped. Balances are the exception — the figure is not
-stored on the record, so a late-attached account only picks one up from later
-messages.
+a missing card is to add it and import again with **Scan only new messages**
+turned off (below). Only messages a model already judged non-financial are
+skipped. Balances are the exception — the figure is not stored on the record, so a
+late-attached account only picks one up from later messages.
+
+**Scan only new messages.** Once an import has run to the end, the Settings offer
+adds this switch, on by default, showing when that import started. With it on,
+only inbox messages received since then are read — Android filters them, so the
+rest of the inbox is never loaded — which keeps a frequent manual re-scan short.
+The trade-off is that older messages left without a record are not retried. A
+stopped or failed import doesn't count as the last scan, and the first-launch offer
+never shows the switch. The time is kept on the device only: it is not in a backup,
+and a restore clears it (see [After a restore](#after-a-restore)).
 
 ## What is and isn't included
 
@@ -267,3 +276,8 @@ Visible finance/messages data is refreshed immediately, but some settings-derive
 caches only fully re-read on launch — hence the "restart Pawlet" prompt. A message
 that happened to be mid-send when the backup was taken restores as `sending`; the
 queue's stale-reclaim returns it to `queued` on the next drain, so it isn't stuck.
+
+A restore also clears the time of the last inbox import, so the next **Import
+existing messages** from Settings reads the whole inbox. The restored records are
+an older snapshot, and a "new messages only" scan from the old time would skip
+everything in between.
