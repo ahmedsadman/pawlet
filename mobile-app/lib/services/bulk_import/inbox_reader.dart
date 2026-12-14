@@ -20,7 +20,11 @@ class InboxMessage {
 /// Reads the device SMS inbox. An interface so the import can be tested against
 /// a canned list, with no platform channel in play.
 abstract class InboxReader {
-  Future<List<InboxMessage>> readAll();
+  /// Inbox messages received at or after [since] (epoch ms), or the whole inbox
+  /// when it is null. Inclusive, so a message landing in the very millisecond
+  /// the previous scan started is read again rather than skipped; the import's
+  /// duplicate check absorbs the repeat.
+  Future<List<InboxMessage>> read({int? since});
 }
 
 /// [InboxReader] backed by the telephony plugin's content-provider query.
@@ -35,13 +39,18 @@ class TelephonyInboxReader implements InboxReader {
   final Telephony _telephony;
 
   @override
-  Future<List<InboxMessage>> readAll() async {
+  Future<List<InboxMessage>> read({int? since}) async {
     final List<SmsMessage> raw;
     try {
       raw = await _telephony.getInboxSms(
-        // Only the dedup-key columns: the query returns the whole inbox, so
+        // Only the dedup-key columns: the query can return the whole inbox, so
         // every extra projection is paid per row.
         columns: const [SmsColumn.ADDRESS, SmsColumn.BODY, SmsColumn.DATE],
+        // Filtered by the content provider, so a "new messages only" pass never
+        // carries the rest of the inbox across the platform channel.
+        filter: since == null
+            ? null
+            : SmsFilter.where(SmsColumn.DATE).greaterThanOrEqualTo('$since'),
         sortOrder: [OrderBy(SmsColumn.DATE, sort: Sort.ASC)],
       );
     } catch (_) {

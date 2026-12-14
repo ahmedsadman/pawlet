@@ -22,5 +22,8 @@ final bulkImportServiceProvider = Provider<BulkImportService>((ref) {
     financeWriter: FinanceWriter(db),
     financeMatcher: FinanceMatcher(db),
     usdRate: services.exchangeRate.usdToBdt,
+    recordScan: (at) => ref
+        .read(settingsRepositoryProvider)
+        .setLastInboxScanAt(DateTime.fromMillisecondsSinceEpoch(at)),
   );
 });

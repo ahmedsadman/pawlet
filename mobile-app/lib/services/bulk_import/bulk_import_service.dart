@@ -52,6 +52,10 @@ class BulkImportResult {
 /// previous pass left them `ignored` (which means no finance row exists for
 /// them), so adding a credit card and importing again back-fills that card's
 /// bills; `UNIQUE (message_id)` on `transactions`/`bills` is the backstop.
+///
+/// A pass given `since` reads only messages received from then on, so it does
+/// not retry anything older that an earlier pass left `ignored`; that
+/// back-fill needs a full pass.
 class BulkImportService {
   BulkImportService({
     required this.inbox,
@@ -61,6 +65,7 @@ class BulkImportService {
     required this.financeWriter,
     required this.financeMatcher,
     required this.usdRate,
+    this.recordScan,
     int Function()? clock,
   }) : _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
 
@@ -71,6 +76,11 @@ class BulkImportService {
   final FinanceWriter financeWriter;
   final FinanceMatcher financeMatcher;
   final Future<Decimal?> Function() usdRate;
+
+  /// Told the start time (epoch ms) of every pass that runs to the end. Never
+  /// called for a stopped pass, which walked oldest-first and so never reached
+  /// the newest messages, nor for one that threw.
+  final Future<void> Function(int startedAtMs)? recordScan;
   final int Function() _clock;
 
   /// Messages between progress reports, and between yields to the event loop.
@@ -78,13 +88,18 @@ class BulkImportService {
   /// yield the progress dialog would not repaint for whole seconds at a time.
   static const int reportEvery = 100;
 
-  /// Walks the inbox oldest-first. [onProgress] fires every [reportEvery]
+  /// Walks the inbox oldest-first, limited to messages received at or after
+  /// [since] (epoch ms) when given. [onProgress] fires every [reportEvery]
   /// messages and once at the end; [isCancelled] is polled between messages.
   Future<BulkImportResult> run({
+    int? since,
     void Function(int done, int total)? onProgress,
     bool Function()? isCancelled,
   }) async {
-    final messages = await inbox.readAll();
+    // Taken before the inbox is read, so a message that arrives mid-pass falls
+    // after it and the next "since" pass picks it up.
+    final startedAt = _clock();
+    final messages = await inbox.read(since: since);
     // Oldest first. FinanceWriter only advances a deposit's stored balance for
     // a message newer than the one behind it, so replaying in receive order
     // lands on the real latest balance instead of whichever row came last.
@@ -147,6 +162,7 @@ class BulkImportService {
     // in neither History nor the Queue, so a pass that saved nothing has no
     // reason to wake every isolate's poller.
     if (saved > 0) await smsRepository.bumpDataRevision();
+    if (!cancelled) await recordScan?.call(startedAt);
 
     return BulkImportResult(
       scanned: scanned,
