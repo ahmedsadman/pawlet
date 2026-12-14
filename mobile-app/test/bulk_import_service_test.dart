@@ -17,12 +17,24 @@ class _FakeInbox implements InboxReader {
   _FakeInbox(this.messages);
   final List<InboxMessage> messages;
   int reads = 0;
+  int? lastSince;
 
   @override
-  Future<List<InboxMessage>> readAll() async {
+  Future<List<InboxMessage>> read({int? since}) async {
     reads++;
-    return List.of(messages);
+    lastSince = since;
+    return [
+      for (final m in messages)
+        if (since == null || m.timestamp >= since) m,
+    ];
   }
+}
+
+/// Fails the inbox query itself, standing in for a pass-level failure.
+class _ThrowingInbox implements InboxReader {
+  @override
+  Future<List<InboxMessage>> read({int? since}) async =>
+      throw StateError('inbox unreadable');
 }
 
 /// Canned predictions keyed by message body; an absent key means "the model had
@@ -97,17 +109,22 @@ void main() {
 
   tearDown(() => db.close());
 
-  BulkImportService service(_FakeInbox inbox, LocalClassifier local) =>
-      BulkImportService(
-        inbox: inbox,
-        smsRepository: sms,
-        banksRepository: banks,
-        local: local,
-        financeWriter: FinanceWriter(db, nowMs: () => now),
-        financeMatcher: FinanceMatcher(db, nowMs: () => now),
-        usdRate: () async => null,
-        clock: () => now,
-      );
+  BulkImportService service(
+    InboxReader inbox,
+    LocalClassifier local, {
+    int Function()? clock,
+    Future<void> Function(int startedAtMs)? recordScan,
+  }) => BulkImportService(
+    inbox: inbox,
+    smsRepository: sms,
+    banksRepository: banks,
+    local: local,
+    financeWriter: FinanceWriter(db, nowMs: () => now),
+    financeMatcher: FinanceMatcher(db, nowMs: () => now),
+    usdRate: () async => null,
+    clock: clock ?? () => now,
+    recordScan: recordScan,
+  );
 
   Future<int> count(String table) async =>
       (await db.rawQuery('SELECT COUNT(*) AS c FROM $table')).first['c'] as int;
@@ -810,5 +827,95 @@ void main() {
     expect(await count('model_stats'), 0);
     final row = (await db.query('sms_records')).single;
     expect(row['local_verdict'], isNull);
+  });
+
+  group('scanning since a time', () {
+    test('since limits the pass to messages received from then on', () async {
+      const newer = 'Purchase of 99.00 at a cafe';
+      final inbox = _FakeInbox([
+        _msg('EBL', expenseBody, 1000),
+        _msg('EBL', newer, 3000),
+      ]);
+      final local = _FakeLocal({
+        expenseBody: _pred('expense', 'AMOUNT', expenseBody, '1250.00'),
+        newer: _pred('expense', 'AMOUNT', newer, '99.00'),
+      });
+
+      final result = await service(inbox, local).run(since: 2000);
+
+      expect(inbox.lastSince, 2000);
+      expect(result.scanned, 1);
+      expect(local.calls, [newer]);
+    });
+
+    test('since is inclusive', () async {
+      final inbox = _FakeInbox([_msg('EBL', expenseBody, 2000)]);
+      final local = _FakeLocal({
+        expenseBody: _pred('expense', 'AMOUNT', expenseBody, '1250.00'),
+      });
+
+      final result = await service(inbox, local).run(since: 2000);
+
+      expect(result.saved, 1);
+    });
+
+    test('records the time the pass started, not finished', () async {
+      var tick = now;
+      final recorded = <int>[];
+      final inbox = _FakeInbox([_msg('EBL', expenseBody, 1000)]);
+      final local = _FakeLocal({
+        expenseBody: _pred('expense', 'AMOUNT', expenseBody, '1250.00'),
+      });
+
+      await service(
+        inbox,
+        local,
+        clock: () => tick++,
+        recordScan: (at) async => recorded.add(at),
+      ).run();
+
+      expect(recorded, [now]);
+    });
+
+    test('an empty window still records the scan', () async {
+      final recorded = <int>[];
+
+      final result = await service(
+        _FakeInbox([]),
+        _FakeLocal(const {}),
+        recordScan: (at) async => recorded.add(at),
+      ).run(since: now);
+
+      expect(result.scanned, 0);
+      expect(recorded, [now]);
+    });
+
+    test('a stopped pass records nothing', () async {
+      final recorded = <int>[];
+      final inbox = _FakeInbox([_msg('EBL', expenseBody, 1000)]);
+
+      final result = await service(
+        inbox,
+        _FakeLocal(const {}),
+        recordScan: (at) async => recorded.add(at),
+      ).run(isCancelled: () => true);
+
+      expect(result.cancelled, isTrue);
+      expect(recorded, isEmpty);
+    });
+
+    test('a pass that throws records nothing', () async {
+      final recorded = <int>[];
+
+      await expectLater(
+        service(
+          _ThrowingInbox(),
+          _FakeLocal(const {}),
+          recordScan: (at) async => recorded.add(at),
+        ).run(),
+        throwsStateError,
+      );
+      expect(recorded, isEmpty);
+    });
   });
 }
