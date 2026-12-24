@@ -38,32 +38,42 @@ class DayHeader extends StatelessWidget {
               ),
             ),
           ),
-          if (value != null) ...[
-            Icon(
-              value < 0 ? Icons.south_east : Icons.north_east,
-              size: 13,
-              color: (value < 0 ? AppTheme.expense : AppTheme.income)
-                  .withValues(alpha: 0.6),
-            ),
-            const SizedBox(width: 3),
-            Text.rich(
-              TextSpan(
-                text: formatNumber(value.abs()),
+          if (value != null)
+            Semantics(
+              label:
+                  'Net ${value < 0 ? 'spent' : 'earned'} '
+                  '${formatNumber(value.abs())} $currency',
+              excludeSemantics: true,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  TextSpan(
-                    text: ' $currency',
-                    style: const TextStyle(fontSize: 10),
+                  Icon(
+                    value < 0 ? Icons.south_east : Icons.north_east,
+                    size: 13,
+                    color: (value < 0 ? AppTheme.expense : AppTheme.income)
+                        .withValues(alpha: 0.6),
+                  ),
+                  const SizedBox(width: 3),
+                  Text.rich(
+                    TextSpan(
+                      text: formatNumber(value.abs()),
+                      children: [
+                        TextSpan(
+                          text: ' $currency',
+                          style: const TextStyle(fontSize: 10),
+                        ),
+                      ],
+                    ),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: outline,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ],
               ),
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: outline,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
             ),
-          ],
         ],
       ),
     );
