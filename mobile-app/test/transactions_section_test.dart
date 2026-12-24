@@ -19,7 +19,10 @@ import 'package:pawlet/ui/widgets/categories/category_avatar.dart';
 import 'package:pawlet/ui/widgets/categories/category_grid.dart';
 import 'package:pawlet/ui/widgets/expand_reveal.dart';
 import 'package:pawlet/ui/widgets/finance/effective_range_text.dart';
+import 'package:pawlet/ui/widgets/finance/day_header.dart';
 import 'package:pawlet/ui/widgets/finance/finance_badge.dart';
+import 'package:pawlet/ui/widgets/finance/transaction_row.dart';
+import 'package:pawlet/utils/time_format.dart';
 import 'package:pawlet/ui/widgets/finance/transactions_section.dart';
 import 'package:pawlet/ui/widgets/skeleton.dart';
 import 'package:pawlet/utils/date_range.dart';
@@ -234,6 +237,64 @@ Future<void> _pumpOne(
   );
   await tester.pumpAndSettle();
 }
+
+TransactionItem _txOn(int id, DateTime date, {String amount = '10.00'}) =>
+    TransactionItem(
+      id: id,
+      messageId: 100 + id,
+      sender: 'ACME',
+      normalizedAmount: amount,
+      normalizedCurrency: 'BDT',
+      type: TxType.expense,
+      date: date,
+      message: const SmsText(sender: 'ACME', content: 'body'),
+    );
+
+Future<void> _pumpPages(
+  WidgetTester tester,
+  TransactionsPage Function(int page) build, {
+  String sort = 'date-desc',
+}) async {
+  SharedPreferences.setMockInitialValues({
+    'tx_type_hint_seen': true,
+    'tx_sort': sort,
+  });
+  final prefs = await SharedPreferences.getInstance();
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        settingsRepositoryProvider.overrideWithValue(SettingsRepository(prefs)),
+        currencyProvider.overrideWith(
+          (ref) async => const CachedResult(data: 'BDT'),
+        ),
+        transactionsProvider.overrideWith(
+          (ref, query) async => CachedResult(data: build(query.page)),
+        ),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.theme,
+        home: const Scaffold(
+          body: SingleChildScrollView(child: TransactionsSection()),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+TransactionsPage _daysPage(int page, Map<DateTime, String> nets) =>
+    TransactionsPage(
+      transactions: [
+        _txOn(1, DateTime(2020, 3, 4, 16, 23)),
+        _txOn(2, DateTime(2020, 3, 4, 9, 5)),
+        _txOn(3, DateTime(2020, 3, 3, 12, 0)),
+      ],
+      total: 25,
+      page: page,
+      pageSize: 10,
+      totals: const Totals(income: '0.00', expense: '30.00'),
+      dayNets: nets,
+    );
 
 void main() {
   testWidgets('expense edit goes to step 2 with the current category '
@@ -624,7 +685,8 @@ void main() {
   testWidgets('row shows the date and time, with the year for a past year', (
     tester,
   ) async {
-    await _pump(tester);
+    // The flat (amount-sorted) list shows full dates.
+    await _pump(tester, prefsSeed: {'tx_sort': 'amount-desc'});
     // _tx(1, ...) is dated 2 Jan 2025 00:00 local: a past year, so the year
     // is shown.
     expect(find.text('2 Jan 2025 · 12:00 AM'), findsOneWidget);
@@ -1059,5 +1121,60 @@ void main() {
     await _pump(tester, prefsSeed: {'tx_type_hint_seen': true});
 
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+  });
+
+  testWidgets('date sort groups rows under day headers and rows show only '
+      'the time', (tester) async {
+    await _pumpPages(
+      tester,
+      (p) => _daysPage(p, {DateTime(2020, 3, 4): '-8910.31'}),
+    );
+
+    expect(find.text('Wednesday, Mar 4, 2020'), findsOneWidget);
+    expect(find.text('Tuesday, Mar 3, 2020'), findsOneWidget);
+    expect(find.byType(DayHeader), findsNWidgets(2));
+    expect(find.textContaining('8,910.31', findRichText: true), findsOneWidget);
+    expect(find.text('4:23 PM'), findsOneWidget);
+    expect(find.text('9:05 AM'), findsOneWidget);
+    expect(find.textContaining('Mar 4, 2020 ·'), findsNothing);
+  });
+
+  testWidgets('amount sort shows a flat list with dates and no headers', (
+    tester,
+  ) async {
+    await _pumpPages(
+      tester,
+      (p) => _daysPage(p, {DateTime(2020, 3, 4): '-8910.31'}),
+      sort: 'amount-desc',
+    );
+
+    expect(find.byType(DayHeader), findsNothing);
+    expect(find.text('4:23 PM'), findsNothing);
+    expect(
+      find.text(dateTimeLabel(DateTime(2020, 3, 4, 16, 23))),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('rows have no dividers', (tester) async {
+    await _pumpPages(tester, (p) => _daysPage(p, const {}));
+
+    expect(find.byType(TransactionRow), findsNWidgets(3));
+    expect(find.byType(Divider), findsNothing);
+  });
+
+  testWidgets('a day continuing on the next page repeats its header with '
+      'the same net', (tester) async {
+    await _pumpPages(
+      tester,
+      (p) => _daysPage(p, {DateTime(2020, 3, 4): '-8910.31'}),
+    );
+    expect(find.text('Wednesday, Mar 4, 2020'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.chevron_right));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Wednesday, Mar 4, 2020'), findsOneWidget);
+    expect(find.textContaining('8,910.31', findRichText: true), findsOneWidget);
   });
 }

@@ -14,6 +14,7 @@ import '../pagination_bar.dart';
 import '../section_header.dart';
 import '../skeleton.dart';
 import 'date_range_selector.dart';
+import 'day_header.dart';
 import 'edit_transaction_sheet.dart';
 import 'filter_pill_style.dart';
 import 'effective_range_text.dart';
@@ -266,7 +267,13 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
     );
   }
 
+  static bool _sameDay(TransactionItem a, TransactionItem b) =>
+      a.date.year == b.date.year &&
+      a.date.month == b.date.month &&
+      a.date.day == b.date.day;
+
   Widget _content(TransactionsPage page, String currency) {
+    final grouped = _sortKey.startsWith('date-');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -282,11 +289,23 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
             ),
             const SizedBox(height: 8),
           ],
-          for (final tx in page.transactions)
+          for (final (i, tx) in page.transactions.indexed) ...[
+            if (grouped && (i == 0 || !_sameDay(page.transactions[i - 1], tx)))
+              DayHeader(
+                day: DateTime(tx.date.year, tx.date.month, tx.date.day),
+                net:
+                    page.dayNets[DateTime(
+                      tx.date.year,
+                      tx.date.month,
+                      tx.date.day,
+                    )],
+                currency: currency,
+              ),
             TransactionRow(
               tx: tx,
               currency: currency,
               expanded: _expandedId == tx.id,
+              showDate: !grouped,
               // No tap target for rows with no SMS text to reveal (manual rows,
               // or an SMS row gone missing).
               onTap: !tx.hasSmsText
@@ -296,6 +315,7 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
                     ),
               onLongPress: () => _editTransaction(tx),
             ),
+          ],
         ],
         if (page.totalPages > 1)
           PaginationBar(
