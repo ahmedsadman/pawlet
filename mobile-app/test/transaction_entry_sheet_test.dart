@@ -312,7 +312,7 @@ void main() {
       ],
     );
     await toStepTwo(tester);
-    await tester.tap(find.text('+ New category'));
+    await tester.tap(find.text('New'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Pets');
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));

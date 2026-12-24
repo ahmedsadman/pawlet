@@ -128,9 +128,7 @@ void main() {
     expect(find.text('Cat 28').hitTestable(), findsOneWidget);
   });
 
-  testWidgets('grid shows + New category last and calls onAddNew', (
-    tester,
-  ) async {
+  testWidgets('grid shows New last and calls onAddNew', (tester) async {
     var added = 0;
     await tester.pumpWidget(
       _wrap(
@@ -142,19 +140,82 @@ void main() {
         ),
       ),
     );
-    final add = find.text('+ New category');
+    final add = find.text('New');
     expect(add, findsOneWidget);
+    expect(find.byIcon(Icons.add), findsOneWidget);
     expect(
-      tester.getTopLeft(add).dy,
-      greaterThanOrEqualTo(tester.getTopLeft(find.text('Cat 3')).dy),
+      tester.getTopLeft(add).dx,
+      greaterThan(tester.getTopLeft(find.text('Cat 3')).dx),
     );
     await tester.tap(add);
     expect(added, 1);
   });
 
-  testWidgets('grid calls onSelected and marks the selected tile', (
+  testWidgets('grid lays out four columns', (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        CategoryGrid(
+          categories: _cats(5),
+          selectedId: null,
+          onSelected: (_) {},
+          onAddNew: () {},
+        ),
+      ),
+    );
+    double dy(int i) => tester.getTopLeft(find.text('Cat $i')).dy;
+    expect(dy(2), dy(1));
+    expect(dy(3), dy(1));
+    expect(dy(4), dy(1));
+    expect(dy(5), greaterThan(dy(1)));
+  });
+
+  testWidgets('grid cells show the category icon', (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        CategoryGrid(
+          categories: [
+            Category(
+              id: 1,
+              name: 'Food',
+              argb: 0xFFEED49F,
+              sortOrder: 1,
+              iconKey: 'restaurant',
+            ),
+          ],
+          selectedId: null,
+          onSelected: (_) {},
+          onAddNew: () {},
+        ),
+      ),
+    );
+    expect(find.byIcon(Icons.restaurant_outlined), findsOneWidget);
+  });
+
+  testWidgets('tapping the selected cell deselects only when allowed', (
     tester,
   ) async {
+    Future<int?> tapSelected({required bool allow}) async {
+      int? result = -1;
+      await tester.pumpWidget(
+        _wrap(
+          CategoryGrid(
+            categories: _cats(3),
+            selectedId: 2,
+            allowDeselect: allow,
+            onSelected: (v) => result = v,
+            onAddNew: () {},
+          ),
+        ),
+      );
+      await tester.tap(find.text('Cat 2'));
+      return result;
+    }
+
+    expect(await tapSelected(allow: true), isNull);
+    expect(await tapSelected(allow: false), 2);
+  });
+
+  testWidgets('grid calls onSelected', (tester) async {
     int? picked;
     await tester.pumpWidget(
       _wrap(
@@ -166,9 +227,56 @@ void main() {
         ),
       ),
     );
-    expect(find.text('✓'), findsOneWidget);
     await tester.tap(find.text('Cat 3'));
     expect(picked, 3);
+  });
+
+  testWidgets('selecting a cell does not shift the layout', (tester) async {
+    Widget build(int? sel) => _wrap(
+      CategoryGrid(
+        categories: _cats(5),
+        selectedId: sel,
+        onSelected: (_) {},
+        onAddNew: () {},
+      ),
+    );
+    await tester.pumpWidget(build(null));
+    final before = tester.getTopLeft(find.text('Cat 5'));
+    await tester.pumpWidget(build(1));
+    expect(tester.getTopLeft(find.text('Cat 5')), before);
+  });
+
+  testWidgets('long names ellipsize without overflow', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.theme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(1.3)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: CategoryGrid(
+            categories: [
+              Category(
+                id: 1,
+                name: 'A very long category name',
+                argb: 0xFFEED49F,
+                sortOrder: 1,
+              ),
+            ],
+            selectedId: 1,
+            onSelected: (_) {},
+            onAddNew: () {},
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('grid scrolls internally inside a bounded parent', (
@@ -190,7 +298,7 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.drag(find.byType(GridView), const Offset(0, -2000));
     await tester.pump();
-    expect(find.text('+ New category'), findsOneWidget);
+    expect(find.text('New'), findsOneWidget);
   });
 
   testWidgets('selected id missing from list renders no selection', (
@@ -219,7 +327,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('✓'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -251,7 +358,7 @@ void main() {
       ),
     );
     await tester.tap(find.text('+ New'));
-    await tester.tap(find.text('+ New category'));
+    await tester.tap(find.text('New'));
     expect(chipAdd, 1);
     expect(gridAdd, 1);
   });
