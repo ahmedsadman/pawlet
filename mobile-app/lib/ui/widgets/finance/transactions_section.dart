@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../data/finance_repository.dart';
 import '../../../models/finance/transaction.dart';
 import '../../../models/finance/transactions_page.dart';
 import '../../../models/finance/tx_query.dart';
@@ -149,7 +150,7 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
             categoryId: result.categoryId,
             note: result.note,
           );
-    } on ArgumentError {
+    } on NoteTooLongException {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not save: the note is too long')),
@@ -169,6 +170,9 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
 
   bool get _isDefault =>
       _preset == _defaultPreset && _types.isEmpty && _sortKey == _defaultSort;
+
+  /// `date` or `amount`, from a sort key like `date-desc`.
+  String get _sortField => _sortKey.split('-').first;
 
   TxQuery get _query {
     final range = resolveDateRange(_preset);
@@ -276,21 +280,20 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
   }
 
   static bool _sameDay(TransactionItem a, TransactionItem b) =>
-      a.date.year == b.date.year &&
-      a.date.month == b.date.month &&
-      a.date.day == b.date.day;
+      startOfDay(a.date) == startOfDay(b.date);
 
   Widget _dayHeader(
     TransactionsPage page,
     TransactionItem tx,
     String currency,
   ) {
-    final day = DateTime(tx.date.year, tx.date.month, tx.date.day);
+    final day = startOfDay(tx.date);
     return DayHeader(day: day, net: page.dayNets[day], currency: currency);
   }
 
   Widget _content(TransactionsPage page, String currency) {
-    final grouped = _sortKey.startsWith('date-');
+    // Day groups only make sense when rows are in date order.
+    final grouped = _sortField == 'date';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

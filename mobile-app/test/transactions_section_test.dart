@@ -107,7 +107,7 @@ class _RecordingRepo implements FinanceRepository {
     int? categoryId,
     required String? note,
   }) async {
-    if (throwOnUpdate) throw ArgumentError('note too long');
+    if (throwOnUpdate) throw NoteTooLongException('x' * 101);
     calls.add((
       id: id,
       amount: amount,
