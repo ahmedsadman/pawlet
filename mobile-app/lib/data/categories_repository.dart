@@ -33,7 +33,11 @@ class CategoriesRepository {
     return [for (final r in rows) _fromRow(r)];
   }
 
-  Future<Category> insert({required String name, required int argb}) async {
+  Future<Category> insert({
+    required String name,
+    required int argb,
+    String iconKey = kFallbackCategoryIcon,
+  }) async {
     final clean = _validate(name);
     return _mapDuplicateName(() async {
       final id = await _db.transaction((txn) async {
@@ -45,6 +49,7 @@ class CategoriesRepository {
           'color': argb,
           'sort_order': (max ?? -1) + 1,
           'created_at': DateTime.now().millisecondsSinceEpoch,
+          'icon': iconKey,
         });
       });
       final rows = await _db.query(_table, where: 'id = ?', whereArgs: [id]);
@@ -52,12 +57,17 @@ class CategoriesRepository {
     });
   }
 
-  Future<void> update(int id, {required String name, required int argb}) async {
+  Future<void> update(
+    int id, {
+    required String name,
+    required int argb,
+    required String iconKey,
+  }) async {
     final clean = _validate(name);
     return _mapDuplicateName(
       () => _db.update(
         _table,
-        {'name': clean, 'color': argb},
+        {'name': clean, 'color': argb, 'icon': iconKey},
         where: 'id = ?',
         whereArgs: [id],
       ),
@@ -120,5 +130,6 @@ class CategoriesRepository {
     name: r['name'] as String,
     argb: r['color'] as int,
     sortOrder: r['sort_order'] as int,
+    iconKey: r['icon'] as String,
   );
 }

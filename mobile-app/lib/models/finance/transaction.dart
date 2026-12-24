@@ -53,6 +53,7 @@ class TransactionItem {
     this.categoryId,
     this.categoryName,
     this.categoryArgb,
+    this.categoryIcon,
     this.note,
   });
 
@@ -85,6 +86,7 @@ class TransactionItem {
   final int? categoryId;
   final String? categoryName;
   final int? categoryArgb;
+  final String? categoryIcon;
   final String? note;
 
   /// True for a user-entered row (no backing SMS).

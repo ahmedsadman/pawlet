@@ -4,6 +4,7 @@ import 'package:pawlet/data/finance_repository.dart';
 import 'package:pawlet/models/finance/transaction.dart';
 import 'package:pawlet/models/finance/trends.dart';
 import 'package:pawlet/models/finance/tx_query.dart';
+import 'package:pawlet/theme/category_palette.dart';
 import 'package:pawlet/utils/date_range.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -614,6 +615,25 @@ void main() {
       await db.close();
     });
 
+    test('transactions() returns the category icon', () async {
+      final db = await openTestDb();
+      final repo = FinanceRepository(db);
+      await db.update('categories', {
+        'icon': 'restaurant',
+      }, where: "name = 'Grocery'");
+      await repo.insertManualTransaction(
+        amount: '40',
+        type: TxType.expense,
+        date: DateTime(2026, 5, 1),
+        categoryId: await grocery(db),
+      );
+      final tx = (await repo.transactions(
+        const TxQuery(),
+      )).data.transactions.single;
+      expect(tx.categoryIcon, 'restaurant');
+      await db.close();
+    });
+
     test('title falls back to category name, then Manual entry', () async {
       final db = await openTestDb();
       final repo = FinanceRepository(db);
@@ -973,6 +993,7 @@ void main() {
         ]);
         expect(out.first.categoryId, g);
         expect(out.first.argb, 0xFFA6DA95);
+        expect(out.first.iconKey, kDefaultCategories.first.$3);
         await db.close();
       },
     );

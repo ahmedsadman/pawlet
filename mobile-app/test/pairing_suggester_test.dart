@@ -77,6 +77,8 @@ void main() {
     expect(s.from.id, out);
     expect(s.from.categoryName, 'Grocery');
     expect(s.from.categoryArgb, grocery['color']);
+    expect(s.from.categoryIcon, grocery['icon']);
+    expect(s.to.categoryIcon, isNull);
     expect(s.to.categoryName, isNull);
   });
 

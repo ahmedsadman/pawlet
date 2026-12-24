@@ -60,15 +60,39 @@ void main() {
       expect(c.name, name);
     });
 
+    test('list returns iconKey', () async {
+      final r = CategoriesRepository(await openTestDb());
+      expect((await r.list()).map((c) => c.iconKey), [
+        for (final d in kDefaultCategories) d.$3,
+      ]);
+    });
+
+    test('insert defaults the icon to category', () async {
+      final r = CategoriesRepository(await openTestDb());
+      final c = await r.insert(name: 'Pets', argb: 1);
+      expect(c.iconKey, 'category');
+      expect((await r.list()).last.iconKey, 'category');
+    });
+
+    test('insert stores the given icon', () async {
+      final r = CategoriesRepository(await openTestDb());
+      final c = await r.insert(name: 'Pets', argb: 1, iconKey: 'pets');
+      expect(c.iconKey, 'pets');
+      expect((await r.list()).last.iconKey, 'pets');
+    });
+
     test('update renames and recolors', () async {
       final r = CategoriesRepository(await openTestDb());
       final id = (await r.list()).first.id;
-      await r.update(id, name: ' Food ', argb: 42);
+      await r.update(id, name: ' Food ', argb: 42, iconKey: 'restaurant');
       final c = (await r.list()).first;
-      expect((c.id, c.name, c.argb), (id, 'Food', 42));
-      expect(() => r.update(id, name: '', argb: 1), throwsArgumentError);
+      expect((c.id, c.name, c.argb, c.iconKey), (id, 'Food', 42, 'restaurant'));
       expect(
-        () => r.update(id, name: 'health', argb: 1),
+        () => r.update(id, name: '', argb: 1, iconKey: 'category'),
+        throwsArgumentError,
+      );
+      expect(
+        () => r.update(id, name: 'health', argb: 1, iconKey: 'category'),
         throwsA(isA<DuplicateCategoryNameException>()),
       );
     });

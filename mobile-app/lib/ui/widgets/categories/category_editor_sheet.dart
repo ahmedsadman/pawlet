@@ -88,14 +88,24 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
       final existing = widget.existing;
       final Category saved;
       if (existing == null) {
-        saved = await repo.insert(name: name, argb: argb);
+        saved = await repo.insert(
+          name: name,
+          argb: argb,
+          iconKey: kFallbackCategoryIcon,
+        );
       } else {
-        await repo.update(existing.id, name: name, argb: argb);
+        await repo.update(
+          existing.id,
+          name: name,
+          argb: argb,
+          iconKey: existing.iconKey,
+        );
         saved = Category(
           id: existing.id,
           name: name,
           argb: argb,
           sortOrder: existing.sortOrder,
+          iconKey: existing.iconKey,
         );
       }
       if (!mounted) return;

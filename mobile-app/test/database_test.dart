@@ -82,7 +82,7 @@ void main() {
     // version pair it has no branch for, so a bump that forgets its branch
     // ships a database the app queries with the wrong schema and no failing
     // test. Update this only together with the branch and its parity test.
-    expect(AppDatabase.version, 12);
+    expect(AppDatabase.version, 13);
   });
 
   test('schema creates all tables', () async {
@@ -1050,15 +1050,15 @@ void main() {
     );
   });
 
-  group('expense categories migration (v11 -> v12)', () {
-    // v11 is v10 plus heartbeat_days.llm_group. Built by hand rather than
-    // through onUpgrade, which now runs the v12 step as well.
-    Future<Database> openV11() async {
-      final db = await openV10();
-      await db.execute('ALTER TABLE heartbeat_days ADD COLUMN llm_group TEXT');
-      return db;
-    }
+  // v11 is v10 plus heartbeat_days.llm_group. Built by hand rather than
+  // through onUpgrade, which now runs the later steps as well.
+  Future<Database> openV11() async {
+    final db = await openV10();
+    await db.execute('ALTER TABLE heartbeat_days ADD COLUMN llm_group TEXT');
+    return db;
+  }
 
+  group('expense categories migration (v11 -> v12)', () {
     test('fresh schema seeds the six default categories in order', () async {
       final db = await openTestDb();
       final rows = await db.query('categories', orderBy: 'sort_order');
@@ -1173,6 +1173,136 @@ void main() {
 
       expect(await readMetaInt(db, 'feature_popup_pending'), 1);
       expect(await db.query('categories'), hasLength(6));
+      await db.close();
+    });
+  });
+
+  // v12 is v11 plus transactions.category_id/note and the icon-less
+  // categories table with the six defaults.
+  Future<Database> openV12() async {
+    final db = await openV11();
+    await db.execute('ALTER TABLE transactions ADD COLUMN category_id INTEGER');
+    await db.execute('ALTER TABLE transactions ADD COLUMN note TEXT');
+    await db.execute('''
+      CREATE TABLE categories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        color INTEGER NOT NULL,
+        sort_order INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE UNIQUE INDEX idx_categories_name
+      ON categories (name COLLATE NOCASE)
+    ''');
+    for (var i = 0; i < kDefaultCategories.length; i++) {
+      await db.insert('categories', {
+        'name': kDefaultCategories[i].$1,
+        'color': kDefaultCategories[i].$2,
+        'sort_order': i,
+        'created_at': 0,
+      });
+    }
+    return db;
+  }
+
+  group('category icons migration (v12 -> v13)', () {
+    final defaultIcons = kDefaultCategories.map((c) => c.$3).toList();
+
+    Future<List<Object?>> iconsOf(Database db) async => (await db.query(
+      'categories',
+      orderBy: 'sort_order, id',
+    )).map((r) => r['icon']).toList();
+
+    test('fresh schema seeds default icons in order', () async {
+      final db = await openTestDb();
+      expect(await iconsOf(db), defaultIcons);
+      await db.close();
+    });
+
+    test('preserves categories and sets default icons', () async {
+      final db = await openV12();
+      final tour = await db.insert('categories', {
+        'name': 'Tour',
+        'color': 77,
+        'sort_order': 6,
+        'created_at': 5,
+      });
+      final before = await db.query('categories', orderBy: 'id');
+
+      await AppDatabase.onUpgrade(db, 12, 13);
+
+      final after = await db.query('categories', orderBy: 'id');
+      expect(await iconsOf(db), [...defaultIcons, 'category']);
+      expect(after.last['id'], tour);
+      for (var i = 0; i < before.length; i++) {
+        for (final col in const ['id', 'name', 'color', 'sort_order']) {
+          expect(after[i][col], before[i][col]);
+        }
+      }
+      await db.close();
+    });
+
+    test('a renamed default keeps the fallback icon', () async {
+      final db = await openV12();
+      await db.update('categories', {
+        'name': 'Groceries',
+      }, where: "name = 'Grocery'");
+
+      await AppDatabase.onUpgrade(db, 12, 13);
+
+      final row = (await db.query(
+        'categories',
+        where: "name = 'Groceries'",
+      )).single;
+      expect(row['icon'], 'category');
+      await db.close();
+    });
+
+    test('lands on the same shape as a fresh v13 create', () async {
+      final migrated = await openV12();
+      await AppDatabase.onUpgrade(migrated, 12, 13);
+      final fresh = await openTestDb();
+
+      expect(await _tableNames(migrated), await _tableNames(fresh));
+      for (final table in const [
+        'sms_records',
+        'banks',
+        'transactions',
+        'bills',
+        'app_meta',
+        'model_stats',
+        'heartbeat_days',
+        'pairing_rejections',
+        'categories',
+      ]) {
+        expect(
+          await _columnSpecs(migrated, table),
+          await _columnSpecs(fresh, table),
+          reason: 'columns of $table drifted from a fresh create',
+        );
+        expect(
+          await _indexDdl(migrated, table),
+          await _indexDdl(fresh, table),
+          reason: 'indexes of $table drifted from a fresh create',
+        );
+      }
+      await migrated.close();
+      await fresh.close();
+    });
+
+    test('a version-skipping upgrade from v11 to v13 seeds icons', () async {
+      final db = await openV11();
+      await AppDatabase.onUpgrade(db, 11, 13);
+      expect(await iconsOf(db), defaultIcons);
+      await db.close();
+    });
+
+    test('a version-skipping upgrade from v5 to v13 seeds icons', () async {
+      final db = await openV5();
+      await AppDatabase.onUpgrade(db, 5, 13);
+      expect(await iconsOf(db), defaultIcons);
       await db.close();
     });
   });

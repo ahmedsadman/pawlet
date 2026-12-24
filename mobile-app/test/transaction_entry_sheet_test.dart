@@ -10,6 +10,7 @@ import 'package:pawlet/state/finance_providers.dart';
 import 'package:pawlet/state/providers.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
 import 'package:pawlet/ui/widgets/finance/transaction_entry_sheet.dart';
+import 'package:pawlet/theme/category_palette.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Call {
@@ -30,8 +31,11 @@ class _FakeCategoriesRepo implements CategoriesRepository {
   Future<int> suggestColor() async => 0xFFEED49F;
 
   @override
-  Future<Category> insert({required String name, required int argb}) async =>
-      onInsert(name);
+  Future<Category> insert({
+    required String name,
+    required int argb,
+    String iconKey = kFallbackCategoryIcon,
+  }) async => onInsert(name);
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>

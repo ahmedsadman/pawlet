@@ -44,7 +44,7 @@ class AppDatabase {
 
   /// Schema version. Every bump needs a matching [onUpgrade] branch and a
   /// parity test — see the guard in `test/database_test.dart`.
-  static const int version = 12;
+  static const int version = 13;
 
   static Future<Database> open() async {
     final path = p.join(await getDatabasesPath(), fileName);
@@ -183,7 +183,8 @@ class AppDatabase {
         name TEXT NOT NULL,
         color INTEGER NOT NULL,
         sort_order INTEGER NOT NULL,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        icon TEXT NOT NULL DEFAULT '$kFallbackCategoryIcon'
       )
     ''');
     await db.execute('''
@@ -191,13 +192,27 @@ class AppDatabase {
       ON $categoriesTable (name COLLATE NOCASE)
     ''');
     for (var i = 0; i < kDefaultCategories.length; i++) {
-      final (name, argb, _) = kDefaultCategories[i];
+      final (name, argb, icon) = kDefaultCategories[i];
       await db.insert(categoriesTable, {
         'name': name,
         'color': argb,
         'sort_order': i,
         'created_at': 0,
+        'icon': icon,
       });
+    }
+  }
+
+  /// Gives each default category that still carries the fallback icon its
+  /// catalogue icon. Matches by name ignoring case, so a default the user
+  /// renamed keeps the fallback and a user icon is never overwritten.
+  static Future<void> backfillDefaultCategoryIcons(DatabaseExecutor db) async {
+    for (final (name, _, icon) in kDefaultCategories) {
+      await db.rawUpdate(
+        'UPDATE $categoriesTable SET icon = ? '
+        "WHERE name = ? COLLATE NOCASE AND icon = '$kFallbackCategoryIcon'",
+        [icon, name],
+      );
     }
   }
 
@@ -365,6 +380,18 @@ class AppDatabase {
       await db.execute('ALTER TABLE $transactionsTable ADD COLUMN note TEXT');
       await _createCategoriesTable(db);
       await writeMetaInt(db, featurePopupPendingKey, 1);
+    }
+
+    // Guarded on >= 12: devices below 12 create the table fresh, already with
+    // the icon column, in the v12 step.
+    if (oldVersion >= 12 && oldVersion < 13) {
+      // Additive; existing categories take the fallback, then the defaults
+      // get their catalogue icons.
+      await db.execute(
+        'ALTER TABLE $categoriesTable '
+        "ADD COLUMN icon TEXT NOT NULL DEFAULT '$kFallbackCategoryIcon'",
+      );
+      await backfillDefaultCategoryIcons(db);
     }
   }
 }
