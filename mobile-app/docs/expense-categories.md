@@ -56,8 +56,9 @@ No bank is needed.
 Rows on Home lead with the category icon, or a source icon when uncategorized (a pencil for
 manual entries). Their title is the note, else the category name, else "Manual entry". They are
 never auto-paired as transfers. An SMS row with a note is titled by it, with the sender on the second line.
-The list is grouped by day (`lib/ui/widgets/finance/transactions_section.dart`,
-`lib/ui/widgets/finance/day_header.dart`), each header showing a quiet net for that day, and rows have no dividers.
+When sorted by date, the list is grouped by day (`lib/ui/widgets/finance/transactions_section.dart`,
+`lib/ui/widgets/finance/day_header.dart`), each header showing a quiet net for that day. Amount sorts
+are a flat list. Rows have no dividers.
 
 ## Reminder and popup
 
