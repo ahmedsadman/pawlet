@@ -17,8 +17,7 @@ The bottom bar is Home (formerly Finance), Stats, Messages, Settings.
   donut and its list, and pairing cards.
 - Manage them in Settings → Expense Categories (`lib/ui/settings/expense_categories_page.dart`):
   add, rename, recolor (theme colors or a full picker with a hex field), pick an icon and delete.
-  Deleting
-  unlinks the category from its transactions, which become uncategorized.
+  Deleting unlinks the category from its transactions, which become uncategorized.
 - Storage and rules live in `lib/data/categories_repository.dart`; the seed colors and icons and
   the accent pool are in `lib/theme/category_palette.dart`. The upgrade to schema 13 adds the icon
   column and gives each default category (matched by name, ignoring case) its icon unless it
@@ -49,12 +48,13 @@ The + button on Home opens a two-step sheet (`lib/ui/widgets/finance/transaction
 No bank is needed.
 
 1. Income or Expense, amount, optional note, date. Income saves right here.
-2. For expenses: pick a category from the grid, and optionally switch on **Mark as transfer**, which keeps the
-   entry out of income and expense totals. Use it for spending cash that an ATM withdrawal
+2. For expenses: pick a category from the grid, and optionally switch on **Mark as transfer**,
+   which keeps the entry out of income and expense totals. Use it for spending cash that an ATM withdrawal
    already counted. The switch remembers its last position.
 
-Rows on Home lead with the category icon, or a source icon when uncategorized; manual entries use a pencil. Their title is the note, else the category name, else
-"Manual entry". They are never auto-paired as transfers.
+Rows on Home lead with the category icon, or a source icon when uncategorized (a pencil for
+manual entries). Their title is the note, else the category name, else "Manual entry". They are
+never auto-paired as transfers.
 
 ## Reminder and popup
 
