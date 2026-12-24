@@ -20,9 +20,9 @@ void main() {
   ) async {
     await _pump(tester, const TransactionRowsSkeleton(count: 4));
 
-    // One divider per row, and three skeleton blocks per row.
+    // One divider per row, and four skeleton blocks per row.
     expect(find.byType(Divider), findsNWidgets(4));
-    expect(find.byType(Skeleton), findsNWidgets(12));
+    expect(find.byType(Skeleton), findsNWidgets(16));
   });
 
   testWidgets('sms tiles skeleton renders the requested number of cards', (
