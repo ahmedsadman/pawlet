@@ -7,7 +7,9 @@ import 'package:pawlet/data/categories_repository.dart';
 import 'package:pawlet/models/finance/category.dart';
 import 'package:pawlet/state/providers.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
+import 'package:pawlet/theme/category_icons.dart';
 import 'package:pawlet/theme/category_palette.dart';
+import 'package:pawlet/ui/widgets/categories/category_avatar.dart';
 import 'package:pawlet/ui/widgets/categories/category_editor_sheet.dart';
 import 'package:pawlet/ui/widgets/categories/color_picker_dialog.dart';
 
@@ -23,6 +25,8 @@ class _FakeRepo implements CategoriesRepository {
   final bool suggestFails;
   final inserted = <(String, int)>[];
   final updated = <(int, String, int)>[];
+  final insertedIcons = <String>[];
+  final updatedIcons = <String>[];
 
   @override
   Future<int> suggestColor() async {
@@ -39,6 +43,7 @@ class _FakeRepo implements CategoriesRepository {
     if (duplicate) throw const DuplicateCategoryNameException();
     if (fail) throw StateError('db');
     inserted.add((name, argb));
+    insertedIcons.add(iconKey);
     return Category(id: 7, name: name, argb: argb, sortOrder: 0);
   }
 
@@ -50,6 +55,7 @@ class _FakeRepo implements CategoriesRepository {
     required String iconKey,
   }) async {
     updated.add((id, name, argb));
+    updatedIcons.add(iconKey);
   }
 
   @override
@@ -84,6 +90,11 @@ Future<void> _open(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _tapSave(WidgetTester tester) async {
+  await tester.ensureVisible(find.text('Save'));
+  await tester.tap(find.text('Save'));
+}
+
 void main() {
   testWidgets('new category is prefilled with suggested color and saves '
       'trimmed name', (tester) async {
@@ -102,7 +113,7 @@ void main() {
     expect(selected, findsOneWidget);
 
     await tester.enterText(find.byType(TextField), '  Pets ');
-    await tester.tap(find.text('Save'));
+    await _tapSave(tester);
     await tester.pumpAndSettle();
 
     expect(repo.inserted, [('Pets', 0xFFA6DA95)]);
@@ -111,13 +122,100 @@ void main() {
     expect(find.text('Save'), findsNothing);
   });
 
+  testWidgets('new category starts with the Other icon and saves it', (
+    tester,
+  ) async {
+    final repo = _FakeRepo();
+    await tester.pumpWidget(_host(repo, (_) {}));
+    await _open(tester);
+    expect(
+      find.byKey(const ValueKey('icon-selected-category')),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byType(TextField), 'Pets');
+    await _tapSave(tester);
+    await tester.pumpAndSettle();
+    expect(repo.insertedIcons, ['category']);
+  });
+
+  testWidgets('picking an icon updates the preview and is saved', (
+    tester,
+  ) async {
+    final repo = _FakeRepo();
+    await tester.pumpWidget(_host(repo, (_) {}));
+    await _open(tester);
+    await tester.ensureVisible(find.byKey(const ValueKey('icon-restaurant')));
+    await tester.tap(find.byKey(const ValueKey('icon-restaurant')));
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byType(CategoryAvatar),
+        matching: find.byIcon(Icons.restaurant_outlined),
+      ),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byType(TextField), 'Dining');
+    await _tapSave(tester);
+    await tester.pumpAndSettle();
+    expect(repo.insertedIcons, ['restaurant']);
+  });
+
+  testWidgets('editing preselects the existing icon and saves it', (
+    tester,
+  ) async {
+    final repo = _FakeRepo();
+    const existing = Category(
+      id: 3,
+      name: 'Trips',
+      argb: 0xFF8BD5CA,
+      sortOrder: 4,
+      iconKey: 'beach_access',
+    );
+    await tester.pumpWidget(_host(repo, (_) {}, existing: existing));
+    await _open(tester);
+    expect(
+      find.byKey(const ValueKey('icon-selected-beach_access')),
+      findsOneWidget,
+    );
+    await _tapSave(tester);
+    await tester.pumpAndSettle();
+    expect(repo.updatedIcons, ['beach_access']);
+  });
+
+  testWidgets('picker offers all 64 icons under 10 headings', (tester) async {
+    await tester.pumpWidget(_host(_FakeRepo(), (_) {}));
+    await _open(tester);
+    var count = 0;
+    for (final (title, keys) in kCategoryIconGroups) {
+      expect(find.text(title.toUpperCase()), findsOneWidget, reason: title);
+      for (final k in keys) {
+        count +=
+            find.byKey(ValueKey('icon-$k')).evaluate().length +
+            find.byKey(ValueKey('icon-selected-$k')).evaluate().length;
+      }
+    }
+    expect(kCategoryIconGroups.length, 10);
+    expect(count, 64);
+  });
+
+  testWidgets('Save stays reachable with the picker open on a small screen', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_host(_FakeRepo(), (_) {}));
+    await _open(tester);
+    expect(tester.getRect(find.text('Save')).bottom, lessThanOrEqualTo(640));
+  });
+
   testWidgets('duplicate name shows inline error and stays open', (
     tester,
   ) async {
     await tester.pumpWidget(_host(_FakeRepo(duplicate: true), (_) {}));
     await _open(tester);
     await tester.enterText(find.byType(TextField), 'Grocery');
-    await tester.tap(find.text('Save'));
+    await _tapSave(tester);
     await tester.pumpAndSettle();
     expect(
       find.text('A category with this name already exists'),
@@ -130,7 +228,7 @@ void main() {
     final repo = _FakeRepo();
     await tester.pumpWidget(_host(repo, (_) {}));
     await _open(tester);
-    await tester.tap(find.text('Save'));
+    await _tapSave(tester);
     await tester.pumpAndSettle();
     expect(find.text('Enter a name'), findsOneWidget);
     expect(repo.inserted, isEmpty);
@@ -148,7 +246,7 @@ void main() {
     await tester.pumpWidget(_host(repo, (c) => result = c, existing: existing));
     await _open(tester);
     await tester.enterText(find.byType(TextField), 'Wellness');
-    await tester.tap(find.text('Save'));
+    await _tapSave(tester);
     await tester.pumpAndSettle();
     expect(repo.updated, [(3, 'Wellness', 0xFF8BD5CA)]);
     expect(result?.name, 'Wellness');
@@ -232,7 +330,7 @@ void main() {
     await tester.pumpWidget(_host(repo, (_) {}));
     await _open(tester);
     await tester.enterText(find.byType(TextField), 'Pets');
-    await tester.tap(find.text('Save'));
+    await _tapSave(tester);
     await tester.pumpAndSettle();
     expect(find.text('Could not save category'), findsOneWidget);
     expect(
@@ -250,7 +348,7 @@ void main() {
     await tester.pumpWidget(_host(repo, (_) {}));
     await _open(tester);
     await tester.enterText(find.byType(TextField), 'Pets');
-    await tester.tap(find.text('Save'));
+    await _tapSave(tester);
     await tester.pumpAndSettle();
     expect(repo.inserted, [('Pets', kCategoryAccentPool.first)]);
   });

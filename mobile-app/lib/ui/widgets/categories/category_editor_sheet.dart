@@ -8,6 +8,8 @@ import '../../../state/providers.dart';
 import '../../../theme/category_palette.dart';
 import '../../../utils/hex_color.dart';
 import '../sheet_parts.dart';
+import 'category_avatar.dart';
+import 'category_icon_picker.dart';
 import 'color_picker_dialog.dart';
 
 /// Add ([existing] null) or edit a category. Resolves to the saved
@@ -39,6 +41,7 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
     text: widget.existing?.name ?? '',
   );
   int? _argb;
+  late String _iconKey = widget.existing?.iconKey ?? kFallbackCategoryIcon;
   String? _error;
   bool _saving = false;
 
@@ -88,24 +91,20 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
       final existing = widget.existing;
       final Category saved;
       if (existing == null) {
-        saved = await repo.insert(
-          name: name,
-          argb: argb,
-          iconKey: kFallbackCategoryIcon,
-        );
+        saved = await repo.insert(name: name, argb: argb, iconKey: _iconKey);
       } else {
         await repo.update(
           existing.id,
           name: name,
           argb: argb,
-          iconKey: existing.iconKey,
+          iconKey: _iconKey,
         );
         saved = Category(
           id: existing.id,
           name: name,
           argb: argb,
           sortOrder: existing.sortOrder,
-          iconKey: existing.iconKey,
+          iconKey: _iconKey,
         );
       }
       if (!mounted) return;
@@ -135,7 +134,26 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
           SheetTitle(
             widget.existing == null ? 'New category' : 'Edit category',
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 8),
+          Center(
+            child: Column(
+              children: [
+                CategoryAvatar(
+                  iconKey: _iconKey,
+                  color: Color(argb ?? kCategoryAccentPool.first),
+                  size: 56,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Preview',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
           TextField(
             controller: _name,
             autofocus: widget.existing == null,
@@ -164,7 +182,21 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
+          Text('Icon', style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 4),
+          SizedBox(
+            height: (MediaQuery.sizeOf(context).height * 0.32).clamp(
+              160.0,
+              280.0,
+            ),
+            child: CategoryIconPicker(
+              selected: _iconKey,
+              color: Color(argb ?? kCategoryAccentPool.first),
+              onSelected: (k) => setState(() => _iconKey = k),
+            ),
+          ),
+          const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             child: FilledButton(

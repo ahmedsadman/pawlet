@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/finance/category.dart';
 import '../../state/finance_providers.dart';
 import '../../state/providers.dart';
+import '../widgets/categories/category_avatar.dart';
 import '../widgets/categories/category_editor_sheet.dart';
 import '../widgets/confirm_dialog.dart';
 
@@ -48,13 +49,10 @@ class ExpenseCategoriesPage extends ConsumerWidget {
             for (final c in rows)
               ListTile(
                 key: ValueKey(c.id),
-                leading: Container(
-                  width: 16,
-                  height: 16,
-                  decoration: BoxDecoration(
-                    color: Color(c.argb),
-                    shape: BoxShape.circle,
-                  ),
+                leading: CategoryAvatar(
+                  iconKey: c.iconKey,
+                  color: Color(c.argb),
+                  size: 34,
                 ),
                 title: Text(c.name),
                 trailing: IconButton(

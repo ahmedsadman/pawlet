@@ -57,6 +57,19 @@ void main() {
     expect(find.byIcon(Icons.delete_outline), findsNWidgets(2));
   });
 
+  testWidgets('rows lead with the category icon', (tester) async {
+    await _pump(tester, [
+      const Category(
+        id: 3,
+        name: 'Cinema',
+        argb: 0xFFEED49F,
+        sortOrder: 0,
+        iconKey: 'movie',
+      ),
+    ]);
+    expect(find.byIcon(Icons.movie_outlined), findsOneWidget);
+  });
+
   testWidgets('delete asks with the unlink warning and removes on confirm', (
     tester,
   ) async {
