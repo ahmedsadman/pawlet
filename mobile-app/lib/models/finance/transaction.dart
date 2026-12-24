@@ -95,9 +95,13 @@ class TransactionItem {
   /// True for a manual row with no bank attached (all new manual entries).
   bool get isBankless => messageId == null && bankId == null;
 
-  /// Display title: the note/category for bank-less rows, else the sender.
+  /// Display title: the note when there is one, else the category for
+  /// bank-less rows or the sender.
   String get title =>
-      isBankless ? (note ?? categoryName ?? 'Manual entry') : sender;
+      note ?? (isBankless ? (categoryName ?? 'Manual entry') : sender);
+
+  /// An SMS/bank row whose title is its note (the sender moves to line two).
+  bool get isTitledByNote => note != null && !isBankless;
 
   bool get isCreditCard => bankAccountType == 'credit';
 

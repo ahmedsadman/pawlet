@@ -254,15 +254,7 @@ class FinanceRepository {
     String? note,
     String? currency,
   }) async {
-    final trimmed = note?.trim();
-    final cleanNote = (trimmed == null || trimmed.isEmpty) ? null : trimmed;
-    if (cleanNote != null && cleanNote.characters.length > kNoteMaxLength) {
-      throw ArgumentError.value(
-        note,
-        'note',
-        'must be at most $kNoteMaxLength characters',
-      );
-    }
+    final cleanNote = _cleanNote(note);
     if (categoryId != null &&
         !isCategorizable(type: type, messageId: null, bankId: null)) {
       throw ArgumentError.value(
@@ -285,16 +277,35 @@ class FinanceRepository {
     });
   }
 
-  /// Updates a transaction's amount, type and category. The category is
-  /// dropped when the (new type, row origin) can't carry one. Aggregates
-  /// recompute from stored rows, so callers should refresh the finance
-  /// providers afterwards.
+  /// Trims [note] (blank becomes null); throws [ArgumentError] when it is over
+  /// [kNoteMaxLength] characters.
+  String? _cleanNote(String? note) {
+    final trimmed = note?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    if (trimmed.characters.length > kNoteMaxLength) {
+      throw ArgumentError.value(
+        note,
+        'note',
+        'must be at most $kNoteMaxLength characters',
+      );
+    }
+    return trimmed;
+  }
+
+  /// Updates a transaction's amount, type, category and note. The category is
+  /// dropped when the (new type, row origin) can't carry one. [note] is
+  /// required so no caller wipes it by omission: it is trimmed, blank or null
+  /// clears it, and one over [kNoteMaxLength] throws [ArgumentError] before
+  /// any write. Aggregates recompute from stored rows, so callers should
+  /// refresh the finance providers afterwards.
   Future<void> updateTransaction(
     int id, {
     required String amount,
     required TxType type,
     int? categoryId,
+    required String? note,
   }) async {
+    final cleanNote = _cleanNote(note);
     final rows = await _db.query(
       AppDatabase.transactionsTable,
       columns: ['message_id', 'bank_id'],
@@ -313,6 +324,7 @@ class FinanceRepository {
         'normalized_amount': amount,
         'type': type.value,
         'category_id': ok ? categoryId : null,
+        'note': cleanNote,
       },
       where: 'id = ?',
       whereArgs: [id],
