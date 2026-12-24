@@ -48,6 +48,42 @@ void main() {
     expect(find.text('1 more transaction also matches'), findsOneWidget);
   });
 
+  testWidgets('a categorized leg shows its category icon and name', (
+    tester,
+  ) async {
+    final base = transferSuggestion(1, 2);
+    await _pump(
+      tester,
+      PairingSuggestion(
+        kind: base.kind,
+        from: pairingLeg(
+          1,
+          categoryName: 'Grocery',
+          categoryArgb: 0xFF40A02B,
+          categoryIcon: 'restaurant',
+        ),
+        to: base.to,
+      ),
+    );
+
+    // Icon should be present
+    expect(find.byType(Icon), findsWidgets);
+    // Category name as text (not in a FinanceBadge pill)
+    expect(find.text('Grocery'), findsOneWidget);
+    // No FinanceBadge for the category
+    expect(
+      find.descendant(
+        of: find.byType(Text),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Padding && widget.toString().contains('FinanceBadge'),
+        ),
+      ),
+      findsNothing,
+    );
+    expect(find.text('Pairing removes the category.'), findsOneWidget);
+  });
+
   testWidgets(
     'shows a category pill on a categorized leg and the removal note',
     (tester) async {
@@ -60,6 +96,7 @@ void main() {
             1,
             categoryName: 'Grocery',
             categoryArgb: 0xFF40A02B,
+            categoryIcon: 'restaurant',
           ),
           to: base.to,
         ),
