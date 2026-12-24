@@ -80,6 +80,32 @@ void main() {
     expect(find.text('Pairing removes the category.'), findsOneWidget);
   });
 
+  testWidgets('a long category name ellipsizes without overflow', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final base = transferSuggestion(1, 2);
+    await _pump(
+      tester,
+      PairingSuggestion(
+        kind: base.kind,
+        from: pairingLeg(
+          1,
+          categoryName: 'Abcdefghijklmnopqrstuvwx',
+          categoryArgb: 0xFF40A02B,
+          categoryIcon: 'restaurant',
+        ),
+        to: base.to,
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Abcdefghijklmnopqrstuvwx'), findsOneWidget);
+  });
+
   testWidgets('no removal note when neither leg is categorized', (
     tester,
   ) async {
