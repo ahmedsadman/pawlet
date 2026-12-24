@@ -22,6 +22,16 @@ const List<String> _months = [
   'Dec',
 ];
 
+const List<String> _weekdays = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+
 /// e.g. `Dec 1` (date range labels).
 String monthDayLabel(DateTime d) => '${_months[d.month - 1]} ${d.day}';
 
@@ -66,6 +76,20 @@ String _day(DateTime t, DateTime now) => switch (_calendarDaysBefore(t, now)) {
   _ when t.year == now.year => '${t.day} ${_months[t.month - 1]}',
   _ => '${t.day} ${_months[t.month - 1]} ${t.year}',
 };
+
+/// Day-group header: `Today, Dec 25`, `Yesterday, Dec 24`,
+/// `Wednesday, Dec 23`, and `Monday, Dec 15, 2025` (year only when it is not
+/// the current one).
+String dayHeaderLabel(DateTime time, {DateTime? now}) {
+  final (t, n) = _resolve(time, now);
+  final md = monthDayLabel(t);
+  return switch (_calendarDaysBefore(t, n)) {
+    0 => 'Today, $md',
+    1 => 'Yesterday, $md',
+    _ when t.year == n.year => '${_weekdays[t.weekday - 1]}, $md',
+    _ => '${_weekdays[t.weekday - 1]}, $md, ${t.year}',
+  };
+}
 
 /// `Today`, `Yesterday`, `6 Oct`, or `14 Dec 2025` (year only when it is not
 /// the current one).
