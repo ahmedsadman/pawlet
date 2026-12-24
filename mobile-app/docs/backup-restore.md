@@ -214,7 +214,7 @@ plus user-entered manual transactions (which have no backing SMS).
 | `date` | INTEGER | required, epoch ms |
 | `created_at` | INTEGER | required, epoch ms |
 | `category_id` | INTEGER | nullable; → `categories.id`. Optional on restore (older backups omit it). A value pointing at a category that does not exist after restore is reset to null |
-| `note` | TEXT | nullable; free text from manual entries. Optional on restore |
+| `note` | TEXT | nullable; free text, editable on any transaction. Optional on restore |
 
 **`bills`** — one per message classified as a bill/statement.
 
