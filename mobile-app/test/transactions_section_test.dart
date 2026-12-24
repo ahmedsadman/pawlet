@@ -92,7 +92,8 @@ Future<void> _pumpManual(WidgetTester tester) => _pumpOne(
 );
 
 class _RecordingRepo implements FinanceRepository {
-  final calls = <({int id, String amount, TxType type, int? categoryId})>[];
+  final calls =
+      <({int id, String amount, TxType type, int? categoryId, String? note})>[];
 
   @override
   Future<void> updateTransaction(
@@ -101,8 +102,13 @@ class _RecordingRepo implements FinanceRepository {
     required TxType type,
     int? categoryId,
     required String? note,
-  }) async =>
-      calls.add((id: id, amount: amount, type: type, categoryId: categoryId));
+  }) async => calls.add((
+    id: id,
+    amount: amount,
+    type: type,
+    categoryId: categoryId,
+    note: note,
+  ));
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>
@@ -305,7 +311,7 @@ void main() {
     await _pumpEdit(tester, categorized());
     await tester.longPress(find.text('ACME'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '0');
+    await tester.enterText(find.widgetWithText(TextField, 'Amount'), '0');
     await _toStep2(tester);
     expect(find.text('Enter a valid amount'), findsOneWidget);
     expect(find.byType(CategoryGrid), findsNothing);
@@ -411,14 +417,17 @@ void main() {
     expect(find.byType(CategoryGrid), findsOneWidget);
   });
 
-  testWidgets('bank-less row shows its note read-only instead of Bank', (
-    tester,
-  ) async {
+  testWidgets('bank-less row shows its note in the editable field, not '
+      'read-only', (tester) async {
     await _pumpEdit(tester, _manualTransfer());
     await tester.longPress(find.text('Cash to wallet'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(InputDecorator, 'Note'), findsOneWidget);
+    expect(find.widgetWithText(InputDecorator, 'Note'), findsNothing);
     expect(find.text('Bank'), findsNothing);
+    final field = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'Note (optional)'),
+    );
+    expect(field.controller!.text, 'Cash to wallet');
 
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
@@ -438,6 +447,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Bank'), findsNothing);
     expect(find.text('Note'), findsNothing);
+    expect(find.widgetWithText(TextField, 'Note (optional)'), findsOneWidget);
   });
 
   testWidgets('bank row shows Bank read-only', (tester) async {
@@ -476,7 +486,7 @@ void main() {
     );
     await tester.longPress(find.text('ACME'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '31.00');
+    await tester.enterText(find.widgetWithText(TextField, 'Amount'), '31.00');
     await _toStep2(tester);
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
@@ -503,7 +513,7 @@ void main() {
     final repo = await _pumpEdit(tester, categorized());
     await tester.longPress(find.text('ACME'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '31.00');
+    await tester.enterText(find.widgetWithText(TextField, 'Amount'), '31.00');
     await _toStep2(tester);
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
@@ -526,7 +536,7 @@ void main() {
     await tester.longPress(find.text('ACME'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Currently:'), findsNothing);
-    await tester.enterText(find.byType(TextField), '31.00');
+    await tester.enterText(find.widgetWithText(TextField, 'Amount'), '31.00');
     // The loading spinner never settles, so pump a fixed duration.
     await tester.tap(find.widgetWithText(FilledButton, 'Select Category →'));
     await tester.pump();
@@ -788,6 +798,91 @@ void main() {
     expect(under('tx-badge', Icons.link), findsOneWidget);
     expect(under('tx-meta', Icons.receipt_long_outlined), findsOneWidget);
     expect(under('tx-badge', Icons.receipt_long_outlined), findsNothing);
+  });
+
+  TransactionItem smsWithNote([String? note]) => TransactionItem(
+    id: 1,
+    messageId: 101,
+    sender: 'EBL',
+    normalizedAmount: '30.00',
+    normalizedCurrency: 'BDT',
+    type: TxType.income,
+    date: DateTime(2026, 1, 1),
+    note: note,
+  );
+
+  testWidgets('edit sheet shows an editable note prefilled for an SMS row', (
+    tester,
+  ) async {
+    await _pumpEdit(tester, smsWithNote('Rent'));
+    await tester.longPress(find.text('Rent'));
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'Note (optional)'),
+    );
+    expect(field.controller!.text, 'Rent');
+    expect(field.maxLength, kNoteMaxLength);
+    expect(find.widgetWithText(InputDecorator, 'Bank'), findsOneWidget);
+  });
+
+  testWidgets('saving a new note on an SMS row writes it', (tester) async {
+    final repo = await _pumpEdit(tester, smsWithNote());
+    await tester.longPress(find.text('EBL'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Note (optional)'),
+      '  Hotel deposit ',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.single.note, 'Hotel deposit');
+  });
+
+  testWidgets('clearing the note saves null', (tester) async {
+    final repo = await _pumpEdit(tester, smsWithNote('Rent'));
+    await tester.longPress(find.text('Rent'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Note (optional)'),
+      '   ',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.single.note, isNull);
+  });
+
+  testWidgets('a note-only change is saved', (tester) async {
+    final repo = await _pumpEdit(tester, smsWithNote('Rent'));
+    await tester.longPress(find.text('Rent'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Note (optional)'),
+      'Rent Jan',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.single.note, 'Rent Jan');
+    expect(repo.calls.single.amount, '30.00');
+  });
+
+  testWidgets('an unchanged edit writes nothing', (tester) async {
+    final repo = await _pumpEdit(tester, smsWithNote('Rent'));
+    await tester.longPress(find.text('Rent'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, isEmpty);
+  });
+
+  testWidgets('an SMS row with a note is titled by it and shows the sender '
+      'on line two', (tester) async {
+    await _pumpOne(tester, smsWithNote('Hotel deposit'));
+    expect(find.text('Hotel deposit'), findsOneWidget);
+    final meta = find.descendant(
+      of: find.byKey(const ValueKey('tx-meta')),
+      matching: find.textContaining('EBL · '),
+    );
+    expect(meta, findsOneWidget);
   });
 
   testWidgets('bank-less manual row is titled by its note', (tester) async {

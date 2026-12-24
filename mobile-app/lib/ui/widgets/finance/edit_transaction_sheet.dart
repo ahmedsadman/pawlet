@@ -12,12 +12,17 @@ import '../categories/category_step.dart';
 import '../keyboard_inset.dart';
 
 /// What the edit sheet pops with.
-typedef EditTransactionResult = ({String amount, TxType type, int? categoryId});
+typedef EditTransactionResult = ({
+  String amount,
+  TxType type,
+  int? categoryId,
+  String? note,
+});
 
-/// Bottom sheet to edit a transaction's amount, type and category, in two
-/// steps like the add sheet. Step 1 holds amount and type; rows that can carry
-/// a category continue to step 2 to pick it, others save from step 1. The bank
-/// (or note, for bank-less rows) is read-only.
+/// Bottom sheet to edit a transaction's amount, type, category and note, in two
+/// steps like the add sheet. Step 1 holds amount, note and type; rows that can
+/// carry a category continue to step 2 to pick it, others save from step 1. The
+/// bank, when there is one, is read-only.
 class EditTransactionSheet extends ConsumerStatefulWidget {
   const EditTransactionSheet({required this.tx, super.key});
 
@@ -30,6 +35,7 @@ class EditTransactionSheet extends ConsumerStatefulWidget {
 
 class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
   late final TextEditingController _amount;
+  late final TextEditingController _note;
   late TxType _type;
   int? _categoryId;
   String? _error;
@@ -39,6 +45,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
   void initState() {
     super.initState();
     _amount = TextEditingController(text: widget.tx.normalizedAmount);
+    _note = TextEditingController(text: widget.tx.note);
     _type = widget.tx.type;
     _categoryId = widget.tx.categoryId;
     // No auto-focus: the sheet is mostly used to pick a category, so the
@@ -48,6 +55,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
   @override
   void dispose() {
     _amount.dispose();
+    _note.dispose();
     super.dispose();
   }
 
@@ -91,9 +99,13 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
     final categoryId = _categorizable
         ? liveCategoryId(ref.read(categoriesProvider), _categoryId)
         : null;
-    Navigator.of(
-      context,
-    ).pop((amount: _amount.text.trim(), type: _type, categoryId: categoryId));
+    final note = _note.text.trim();
+    Navigator.of(context).pop((
+      amount: _amount.text.trim(),
+      type: _type,
+      categoryId: categoryId,
+      note: note.isEmpty ? null : note,
+    ));
   }
 
   @override
@@ -125,12 +137,9 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
 
   Widget _stepOne(ThemeData theme) {
     final bankName = widget.tx.bankName;
-    final note = widget.tx.note;
     // SMS rows without a resolved bank fall back to the sender.
     final bankValue =
         bankName ?? (widget.tx.messageId != null ? widget.tx.sender : null);
-    final readOnlyLabel = bankValue != null ? 'Bank' : 'Note';
-    final readOnlyValue = bankValue ?? note;
     final categories = ref.watch(categoriesProvider).value;
     final current = _categorizable && categories != null
         ? categoryById(categories, _categoryId)
@@ -142,13 +151,13 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
         children: [
           Text('Edit transaction', style: theme.textTheme.titleMedium),
           const SizedBox(height: 16),
-          if (readOnlyValue != null) ...[
+          if (bankValue != null) ...[
             InputDecorator(
-              decoration: InputDecoration(
-                labelText: readOnlyLabel,
-                border: const OutlineInputBorder(),
+              decoration: const InputDecoration(
+                labelText: 'Bank',
+                border: OutlineInputBorder(),
               ),
-              child: Text(readOnlyValue, style: theme.textTheme.bodyLarge),
+              child: Text(bankValue, style: theme.textTheme.bodyLarge),
             ),
             const SizedBox(height: 16),
           ],
@@ -166,6 +175,15 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
             },
           ),
           const SizedBox(height: 16),
+          TextField(
+            controller: _note,
+            maxLength: kNoteMaxLength,
+            decoration: const InputDecoration(
+              labelText: 'Note (optional)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
           SegmentedButton<TxType>(
             segments: [
               for (final t in TxType.values)
