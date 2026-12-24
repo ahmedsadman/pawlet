@@ -221,10 +221,14 @@ class _LegRow extends StatelessWidget {
                         color: Color(leg.categoryArgb ?? 0xFF9399B2),
                       ),
                       const SizedBox(width: 6),
-                      Text(
-                        leg.categoryName!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.outline,
+                      Flexible(
+                        child: Text(
+                          leg.categoryName!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.outline,
+                          ),
                         ),
                       ),
                     ],
