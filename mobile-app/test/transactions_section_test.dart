@@ -284,8 +284,11 @@ void main() {
     await tester.longPress(find.text('ACME'));
     await tester.pumpAndSettle();
     expect(find.text('Currently: Food'), findsOneWidget);
-    expect(find.byType(CategoryAvatar), findsOneWidget);
-    expect(tester.widget<CategoryAvatar>(find.byType(CategoryAvatar)).size, 26);
+    // The row's own 38px avatar stays behind the sheet; the sheet's is 26px.
+    final sheetAvatar = find.byWidgetPredicate(
+      (w) => w is CategoryAvatar && w.size == 26,
+    );
+    expect(sheetAvatar, findsOneWidget);
   });
 
   testWidgets('step 1 shows no current category for an uncategorized row', (
@@ -694,49 +697,96 @@ void main() {
     },
   );
 
-  testWidgets('transfer rows show a Transfer badge', (tester) async {
-    await _pumpOne(tester, _tx(1, TxType.transfer, '30.00'));
-    expect(find.widgetWithText(FinanceBadge, 'Transfer'), findsOneWidget);
+  TransactionItem row({
+    int? messageId = 101,
+    String? bankAccountType,
+    TxType type = TxType.expense,
+    int? pairedWithId,
+    int? billId,
+    bool category = false,
+    String? note,
+  }) => TransactionItem(
+    id: 1,
+    messageId: messageId,
+    bankAccountType: bankAccountType,
+    sender: messageId == null ? '' : 'ACME',
+    normalizedAmount: '30.00',
+    normalizedCurrency: 'BDT',
+    type: type,
+    date: DateTime(2026, 1, 1),
+    pairedWithId: pairedWithId,
+    billId: billId,
+    note: note,
+    categoryId: category ? 5 : null,
+    categoryName: category ? 'Food' : null,
+    categoryArgb: category ? 0xFFE64A19 : null,
+    categoryIcon: category ? 'restaurant' : null,
+  );
 
-    await _pumpOne(
-      tester,
-      TransactionItem(
-        id: 2,
-        messageId: null,
-        bankId: 7,
-        sender: 'Manual Bank',
-        normalizedAmount: '30.00',
-        normalizedCurrency: 'BDT',
-        type: TxType.transfer,
-        date: DateTime(2026, 1, 1),
-      ),
-    );
-    expect(find.widgetWithText(FinanceBadge, 'Transfer'), findsOneWidget);
+  Finder under(String key, IconData icon) => find.descendant(
+    of: find.byKey(ValueKey(key)),
+    matching: find.byIcon(icon),
+  );
+
+  testWidgets('categorized SMS row leads with its category icon and shows no '
+      'category text', (tester) async {
+    await _pumpOne(tester, row(category: true));
+    expect(under('tx-leading', Icons.restaurant_outlined), findsOneWidget);
+    expect(find.text('Food'), findsNothing);
+    expect(find.byType(FinanceBadge), findsNothing);
   });
 
-  testWidgets('categorized row shows its category pill; uncategorized none', (
+  testWidgets('uncategorized rows lead with their source icon', (tester) async {
+    await _pumpOne(tester, row(bankAccountType: 'credit'));
+    expect(under('tx-leading', Icons.credit_card_outlined), findsOneWidget);
+
+    await _pumpOne(tester, row());
+    expect(under('tx-leading', Icons.account_balance_outlined), findsOneWidget);
+
+    await _pumpOne(tester, row(messageId: null));
+    expect(under('tx-leading', Icons.edit_outlined), findsOneWidget);
+  });
+
+  testWidgets('categorized credit/manual rows show those icons on line two', (
     tester,
   ) async {
-    await _pumpOne(
-      tester,
-      TransactionItem(
-        id: 1,
-        messageId: 101,
-        sender: 'ACME',
-        normalizedAmount: '30.00',
-        normalizedCurrency: 'BDT',
-        type: TxType.expense,
-        date: DateTime(2026, 1, 1),
-        categoryId: 5,
-        categoryName: 'Food',
-        categoryArgb: 0xFFE64A19,
-      ),
-    );
-    expect(find.widgetWithText(FinanceBadge, 'Food'), findsOneWidget);
-    expect(find.text('Food'), findsOneWidget);
+    await _pumpOne(tester, row(category: true, bankAccountType: 'credit'));
+    expect(under('tx-meta', Icons.credit_card_outlined), findsOneWidget);
+    expect(under('tx-meta', Icons.edit_outlined), findsNothing);
 
-    await _pumpOne(tester, _tx(1, TxType.expense, '30.00'));
-    expect(find.text('Food'), findsNothing);
+    await _pumpOne(tester, row(category: true, messageId: null));
+    expect(under('tx-meta', Icons.edit_outlined), findsOneWidget);
+    expect(under('tx-meta', Icons.credit_card_outlined), findsNothing);
+
+    await _pumpOne(tester, row());
+    expect(under('tx-meta', Icons.account_balance_outlined), findsNothing);
+    expect(under('tx-meta', Icons.edit_outlined), findsNothing);
+  });
+
+  testWidgets('transfer row shows the transfer badge', (tester) async {
+    await _pumpOne(tester, row(type: TxType.transfer));
+    expect(under('tx-badge', Icons.sync_alt), findsOneWidget);
+    expect(under('tx-badge', Icons.link), findsNothing);
+    expect(find.byType(FinanceBadge), findsNothing);
+
+    await _pumpOne(tester, row());
+    expect(find.byKey(const ValueKey('tx-badge')), findsNothing);
+  });
+
+  testWidgets('paired row shows the link badge, not the transfer one', (
+    tester,
+  ) async {
+    await _pumpOne(tester, row(type: TxType.transfer, pairedWithId: 2));
+    expect(under('tx-badge', Icons.link), findsOneWidget);
+    expect(under('tx-badge', Icons.sync_alt), findsNothing);
+  });
+
+  testWidgets('bill-linked paired row shows both the link badge and the '
+      'receipt on line two', (tester) async {
+    await _pumpOne(tester, row(pairedWithId: 2, billId: 9));
+    expect(under('tx-badge', Icons.link), findsOneWidget);
+    expect(under('tx-meta', Icons.receipt_long_outlined), findsOneWidget);
+    expect(under('tx-badge', Icons.receipt_long_outlined), findsNothing);
   });
 
   testWidgets('bank-less manual row is titled by its note', (tester) async {
@@ -754,6 +804,12 @@ void main() {
       ),
     );
     expect(find.text('Lunch with Sam'), findsOneWidget);
+  });
+
+  testWidgets('bank-less manual row without a note is titled by its '
+      'category', (tester) async {
+    await _pumpOne(tester, row(messageId: null, category: true));
+    expect(find.text('Food'), findsOneWidget);
   });
 
   testWidgets('a row whose SMS is missing does not expand to an empty panel', (
