@@ -113,7 +113,6 @@ class _TransactionRowSkeleton extends StatelessWidget {
             ],
           ),
         ),
-        Divider(height: 1),
       ],
     );
   }

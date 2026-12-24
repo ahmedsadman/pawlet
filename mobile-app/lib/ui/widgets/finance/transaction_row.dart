@@ -17,6 +17,7 @@ class TransactionRow extends StatelessWidget {
     required this.expanded,
     required this.onTap,
     this.onLongPress,
+    this.showDate = true,
     super.key,
   });
 
@@ -28,10 +29,13 @@ class TransactionRow extends StatelessWidget {
   final VoidCallback? onTap;
   // Long-press opens the change-type sheet; independent of [onTap]/hidden.
   final VoidCallback? onLongPress;
+  // False under a day header: line two then shows just the time of day.
+  final bool showDate;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final when = showDate ? dateTimeLabel(tx.date) : clockLabel(tx.date);
     return Column(
       children: [
         InkWell(
@@ -69,9 +73,7 @@ class TransactionRow extends StatelessWidget {
                           if (tx.billId != null) const _MetaIcon(_bill),
                           Flexible(
                             child: Text(
-                              tx.isTitledByNote
-                                  ? '${tx.sender} · ${dateTimeLabel(tx.date)}'
-                                  : dateTimeLabel(tx.date),
+                              tx.isTitledByNote ? '${tx.sender} · $when' : when,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.colorScheme.outline,
                               ),
@@ -96,7 +98,6 @@ class TransactionRow extends StatelessWidget {
           expanded: expanded && tx.hasSmsText,
           child: _MessagePanel(tx: tx),
         ),
-        const Divider(height: 1),
       ],
     );
   }

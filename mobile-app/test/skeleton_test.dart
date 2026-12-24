@@ -20,8 +20,8 @@ void main() {
   ) async {
     await _pump(tester, const TransactionRowsSkeleton(count: 4));
 
-    // One divider per row, and four skeleton blocks per row.
-    expect(find.byType(Divider), findsNWidgets(4));
+    // No dividers, and four skeleton blocks per row.
+    expect(find.byType(Divider), findsNothing);
     expect(find.byType(Skeleton), findsNWidgets(16));
   });
 
