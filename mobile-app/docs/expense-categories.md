@@ -9,7 +9,7 @@ The bottom bar is Home (formerly Finance), Stats, Messages, Settings.
 
 ## Categories
 
-- Six defaults ship with every install; they can be renamed, recolored, re-iconed and deleted like
+- Eight defaults ship with every install; they can be renamed, recolored, re-iconed and deleted like
   any other.
 - Every category has a name, a colour and an icon. The icon catalogue (64 icons, grouped for the
   picker) lives in `lib/theme/category_icons.dart`; a category with no chosen or an unrecognised
@@ -21,10 +21,11 @@ The bottom bar is Home (formerly Finance), Stats, Messages, Settings.
 - Storage and rules live in `lib/data/categories_repository.dart`; the seed colors and icons and
   the accent pool are in `lib/theme/category_palette.dart`. The upgrade to schema 13 adds the icon
   column and gives each default category (matched by name, ignoring case) its icon unless it
-  already has a non-fallback one.
+  already has a non-fallback one. The upgrade to schema 14 adds Restaurants and Shopping for existing
+  installs (skipping any name already present) and gives only those two their icons.
 - Long-press a transaction on Home to open the edit sheet
   (`lib/ui/widgets/finance/edit_transaction_sheet.dart`). Like the add sheet it has two steps:
-  amount and type first, then, for rows that can carry a category, a category grid (tap the
+  amount, note and type first (the note is editable on every row, SMS ones included), then, for rows that can carry a category, a category grid (tap the
   selected cell to clear it; "+ New" creates one on the spot).
 - A row can carry a category only if it is an expense, or a manual entry with no bank marked as a
   transfer. Anything that stops being categorizable loses its category in the same write:
@@ -54,7 +55,9 @@ No bank is needed.
 
 Rows on Home lead with the category icon, or a source icon when uncategorized (a pencil for
 manual entries). Their title is the note, else the category name, else "Manual entry". They are
-never auto-paired as transfers.
+never auto-paired as transfers. An SMS row with a note is titled by it, with the sender on the second line.
+The list is grouped by day (`lib/ui/widgets/finance/transactions_section.dart`,
+`lib/ui/widgets/finance/day_header.dart`), each header showing a quiet net for that day, and rows have no dividers.
 
 ## Reminder and popup
 
@@ -78,9 +81,9 @@ Categories and each transaction's category and note are backed up; see
 
 | Constant | Value | Source |
 |---|---|---|
-| Schema version | 13 | `lib/data/database.dart` |
+| Schema version | 14 | `lib/data/database.dart` |
 | Popup flag | `app_meta` key `feature_popup_pending` | `lib/data/database.dart` |
-| Default categories (icon key) | Grocery (`shopping_cart`), Bills & Fees (`receipt_long`), Transportation (`directions_car`), Entertainment (`movie`), Health (`local_hospital`), Donation (`volunteer_activism`) | `lib/theme/category_palette.dart` |
+| Default categories (icon key) | Grocery (`shopping_cart`), Restaurants (`restaurant`), Shopping (`shopping_bag`), Bills & Fees (`receipt_long`), Transportation (`directions_car`), Entertainment (`movie`), Health (`local_hospital`), Donation (`volunteer_activism`) | `lib/theme/category_palette.dart` |
 | Fallback icon key | `category` | `lib/theme/category_palette.dart` |
 | Category name max length | 24 | `lib/data/categories_repository.dart` |
 | Note max length | 100 | `lib/models/finance/transaction.dart` |
