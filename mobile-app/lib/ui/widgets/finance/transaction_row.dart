@@ -69,7 +69,9 @@ class TransactionRow extends StatelessWidget {
                           if (tx.billId != null) const _MetaIcon(_bill),
                           Flexible(
                             child: Text(
-                              dateTimeLabel(tx.date),
+                              tx.isTitledByNote
+                                  ? '${tx.sender} · ${dateTimeLabel(tx.date)}'
+                                  : dateTimeLabel(tx.date),
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.colorScheme.outline,
                               ),

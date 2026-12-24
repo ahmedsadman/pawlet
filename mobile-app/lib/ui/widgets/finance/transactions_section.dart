@@ -134,7 +134,8 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
     if (result == null) return;
     if (result.amount == tx.normalizedAmount &&
         result.type == tx.type &&
-        result.categoryId == tx.categoryId) {
+        result.categoryId == tx.categoryId &&
+        result.note == tx.note) {
       return;
     }
     await ref
@@ -144,7 +145,7 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
           amount: result.amount,
           type: result.type,
           categoryId: result.categoryId,
-          note: tx.note,
+          note: result.note,
         );
     if (!mounted) return;
     refreshAllFinance(ref);
