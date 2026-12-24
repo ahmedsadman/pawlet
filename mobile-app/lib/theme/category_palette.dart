@@ -1,15 +1,19 @@
 // Expense category colors. Pure Dart so the data layer can seed from it.
 
 /// The categories every install starts with, in display order, as
-/// (name, ARGB color).
-const List<(String name, int argb)> kDefaultCategories = [
-  ('Grocery', 0xFFA6DA95),
-  ('Bills & Fees', 0xFFF5A97F),
-  ('Transportation', 0xFF8AADF4),
-  ('Entertainment', 0xFFC6A0F6),
-  ('Health', 0xFF8BD5CA),
-  ('Donation', 0xFFF5BDE6),
+/// (name, ARGB color, icon key). Icon keys are resolved by `categoryIcon` in
+/// `category_icons.dart`.
+const List<(String name, int argb, String icon)> kDefaultCategories = [
+  ('Grocery', 0xFFA6DA95, 'shopping_cart'),
+  ('Bills & Fees', 0xFFF5A97F, 'receipt_long'),
+  ('Transportation', 0xFF8AADF4, 'directions_car'),
+  ('Entertainment', 0xFFC6A0F6, 'movie'),
+  ('Health', 0xFF8BD5CA, 'local_hospital'),
+  ('Donation', 0xFFF5BDE6, 'volunteer_activism'),
 ];
+
+/// Icon key for categories without a chosen (or a recognised) icon.
+const String kFallbackCategoryIcon = 'category';
 
 /// Catppuccin Macchiato accents, red excluded, offered when picking a color.
 const List<int> kCategoryAccentPool = [

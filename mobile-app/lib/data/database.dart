@@ -191,7 +191,7 @@ class AppDatabase {
       ON $categoriesTable (name COLLATE NOCASE)
     ''');
     for (var i = 0; i < kDefaultCategories.length; i++) {
-      final (name, argb) = kDefaultCategories[i];
+      final (name, argb, _) = kDefaultCategories[i];
       await db.insert(categoriesTable, {
         'name': name,
         'color': argb,
