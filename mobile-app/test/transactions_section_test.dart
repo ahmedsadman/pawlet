@@ -100,6 +100,7 @@ class _RecordingRepo implements FinanceRepository {
     required String amount,
     required TxType type,
     int? categoryId,
+    required String? note,
   }) async =>
       calls.add((id: id, amount: amount, type: type, categoryId: categoryId));
 

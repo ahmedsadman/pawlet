@@ -144,6 +144,7 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
           amount: result.amount,
           type: result.type,
           categoryId: result.categoryId,
+          note: tx.note,
         );
     if (!mounted) return;
     refreshAllFinance(ref);

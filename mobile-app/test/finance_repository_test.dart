@@ -655,7 +655,7 @@ void main() {
     });
 
     test(
-      'title of SMS and old bank-attached manual rows is the sender/bank name',
+      'title of an SMS row is its note, else sender; old bank-attached manual rows use the bank name',
       () async {
         final db = await openTestDb();
         final bank = await insertBank(db, name: 'City');
@@ -666,7 +666,7 @@ void main() {
           amount: '1',
           type: 'expense',
           date: DateTime(2026, 5, 2),
-          note: 'ignored',
+          note: 'Rent',
         );
         await insertTx(
           db,
@@ -679,7 +679,8 @@ void main() {
         final txs = (await FinanceRepository(
           db,
         ).transactions(const TxQuery())).data.transactions;
-        expect(txs[0].title, 'BKASH');
+        expect(txs[0].title, 'Rent');
+        expect(txs[0].sender, 'BKASH');
         expect(txs[1].title, 'City');
         expect(txs[1].sender, 'City');
         expect(txs[1].isManual, isTrue);
@@ -814,7 +815,12 @@ void main() {
       );
       final repo = FinanceRepository(db);
 
-      await repo.updateTransaction(id, amount: '75.50', type: TxType.income);
+      await repo.updateTransaction(
+        id,
+        amount: '75.50',
+        type: TxType.income,
+        note: null,
+      );
 
       final tx = (await repo.transactions(
         const TxQuery(),
@@ -855,6 +861,7 @@ void main() {
           amount: '50',
           type: TxType.expense,
           categoryId: cat,
+          note: null,
         );
         expect(await categoryOf(), cat);
         await repo.updateTransaction(
@@ -862,6 +869,7 @@ void main() {
           amount: '50',
           type: TxType.transfer,
           categoryId: cat,
+          note: null,
         );
         expect(await categoryOf(), isNull);
         await repo.updateTransaction(
@@ -869,6 +877,7 @@ void main() {
           amount: '50',
           type: TxType.income,
           categoryId: cat,
+          note: null,
         );
         expect(await categoryOf(), isNull);
         await db.close();
@@ -897,6 +906,7 @@ void main() {
           amount: '5',
           type: TxType.transfer,
           categoryId: cat,
+          note: null,
         );
         final row = (await db.query(
           'transactions',
@@ -931,6 +941,7 @@ void main() {
           amount: '5',
           type: TxType.income,
           categoryId: cat,
+          note: null,
         );
         final row = (await db.query(
           'transactions',
@@ -941,6 +952,77 @@ void main() {
         await db.close();
       },
     );
+
+    Future<(dynamic, int, FinanceRepository)> seed({String? note}) async {
+      final db = await openTestDb();
+      final repo = FinanceRepository(db);
+      final id = await repo.insertManualTransaction(
+        amount: '5',
+        type: TxType.expense,
+        date: DateTime(2026, 5, 1),
+        note: note,
+      );
+      return (db, id, repo);
+    }
+
+    Future<Object?> noteOf(dynamic db, int id) async => (await db.query(
+      'transactions',
+      where: 'id = ?',
+      whereArgs: [id],
+    )).single['note'];
+
+    test('updateTransaction saves a trimmed note', () async {
+      final (db, id, repo) = await seed();
+      await repo.updateTransaction(
+        id,
+        amount: '5',
+        type: TxType.expense,
+        note: '  lunch  ',
+      );
+      expect(await noteOf(db, id), 'lunch');
+      await db.close();
+    });
+
+    test('updateTransaction clears a blank note', () async {
+      final (db, id, repo) = await seed(note: 'old');
+      await repo.updateTransaction(
+        id,
+        amount: '5',
+        type: TxType.expense,
+        note: '   ',
+      );
+      expect(await noteOf(db, id), isNull);
+      await db.close();
+    });
+
+    test('updateTransaction with note: null clears it', () async {
+      final (db, id, repo) = await seed(note: 'old');
+      await repo.updateTransaction(
+        id,
+        amount: '5',
+        type: TxType.expense,
+        note: null,
+      );
+      expect(await noteOf(db, id), isNull);
+      await db.close();
+    });
+
+    test('updateTransaction rejects a note over 100 characters', () async {
+      final (db, id, repo) = await seed(note: 'old');
+      await expectLater(
+        repo.updateTransaction(
+          id,
+          amount: '9',
+          type: TxType.expense,
+          note: 'x' * 101,
+        ),
+        throwsArgumentError,
+      );
+      expect(await noteOf(db, id), 'old');
+      final row = (await db.query('transactions')).single;
+      expect(row['normalized_amount'], '5');
+      await db.close();
+    });
   });
 
   group('category spending and new-uncategorized', () {
