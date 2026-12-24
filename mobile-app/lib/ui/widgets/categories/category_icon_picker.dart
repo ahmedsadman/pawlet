@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../../../theme/category_icons.dart';
@@ -25,9 +27,11 @@ class CategoryIconPicker extends StatelessWidget {
     return SingleChildScrollView(
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final gap =
-              (constraints.maxWidth - _kIconsPerRow * _kIconCell) /
-              (_kIconsPerRow - 1);
+          final gap = max(
+            0.0,
+            (constraints.maxWidth - _kIconsPerRow * _kIconCell) /
+                (_kIconsPerRow - 1),
+          );
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -89,20 +93,27 @@ class _IconCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: iconKey,
+      excludeSemantics: true,
       onTap: onTap,
-      child: Container(
-        key: ValueKey(selected ? 'icon-selected-$iconKey' : 'icon-$iconKey'),
-        width: _kIconCell,
-        height: _kIconCell,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: selected ? color : scheme.surfaceContainerHighest,
-        ),
-        child: Icon(
-          categoryIcon(iconKey),
-          size: 20,
-          color: selected ? scheme.surface : scheme.onSurface,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          key: ValueKey(selected ? 'icon-selected-$iconKey' : 'icon-$iconKey'),
+          width: _kIconCell,
+          height: _kIconCell,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: selected ? color : scheme.surfaceContainerHighest,
+          ),
+          child: Icon(
+            categoryIcon(iconKey),
+            size: 20,
+            color: selected ? scheme.surface : scheme.onSurface,
+          ),
         ),
       ),
     );
