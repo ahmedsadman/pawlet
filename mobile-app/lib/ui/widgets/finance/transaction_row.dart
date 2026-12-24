@@ -33,9 +33,14 @@ class TransactionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final categorized = tx.categoryName != null;
-    Widget metaIcon(IconData icon) => Padding(
+    Widget metaIcon(IconData icon, String label) => Padding(
       padding: const EdgeInsets.only(right: 6),
-      child: Icon(icon, size: 13, color: theme.colorScheme.outline),
+      child: Icon(
+        icon,
+        size: 13,
+        color: theme.colorScheme.outline,
+        semanticLabel: label,
+      ),
     );
     return Column(
       children: [
@@ -64,11 +69,14 @@ class TransactionRow extends StatelessWidget {
                         key: const ValueKey('tx-meta'),
                         children: [
                           if (categorized && tx.isManual)
-                            metaIcon(Icons.edit_outlined),
+                            metaIcon(Icons.edit_outlined, 'Manual entry'),
                           if (categorized && tx.isCreditCard)
-                            metaIcon(Icons.credit_card_outlined),
+                            metaIcon(Icons.credit_card_outlined, 'Credit card'),
                           if (tx.billId != null)
-                            metaIcon(Icons.receipt_long_outlined),
+                            metaIcon(
+                              Icons.receipt_long_outlined,
+                              'Linked to a bill',
+                            ),
                           Flexible(
                             child: Text(
                               dateTimeLabel(tx.date),
@@ -172,31 +180,49 @@ class _Leading extends StatelessWidget {
               color: scheme.outline,
             ),
           );
-    return SizedBox(
-      key: const ValueKey('tx-leading'),
-      width: _size,
-      height: _size,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          base,
-          if (badgeIcon != null)
-            Positioned(
-              right: -4,
-              bottom: -4,
-              child: Container(
-                key: const ValueKey('tx-badge'),
-                width: 18,
-                height: 18,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Theme.of(context).scaffoldBackgroundColor,
+    final badgeLabel = tx.pairedWithId != null
+        ? 'paired'
+        : tx.type == TxType.transfer
+        ? 'transfer'
+        : null;
+    final label = [
+      tx.categoryName ??
+          (tx.isCreditCard
+              ? 'Credit card'
+              : tx.isManual
+              ? 'Manual entry'
+              : 'Bank'),
+      ?badgeLabel,
+    ].join(', ');
+    return Semantics(
+      label: label,
+      excludeSemantics: true,
+      child: SizedBox(
+        key: const ValueKey('tx-leading'),
+        width: _size,
+        height: _size,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            base,
+            if (badgeIcon != null)
+              Positioned(
+                right: -4,
+                bottom: -4,
+                child: Container(
+                  key: const ValueKey('tx-badge'),
+                  width: 18,
+                  height: 18,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                  ),
+                  child: Icon(badgeIcon, size: 12, color: scheme.outline),
                 ),
-                child: Icon(badgeIcon, size: 12, color: scheme.outline),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
