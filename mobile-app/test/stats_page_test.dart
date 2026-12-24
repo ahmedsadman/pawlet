@@ -14,15 +14,23 @@ import 'package:pawlet/state/providers.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
 import 'package:pawlet/ui/stats_page.dart';
 import 'package:pawlet/ui/widgets/finance/date_range_selector.dart';
+import 'package:pawlet/ui/widgets/stats/category_spend_list.dart';
+import 'package:pawlet/ui/widgets/stats/spending_donut.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-CategorySpend _spend(int id, String name, int argb, String amount) =>
-    CategorySpend(
-      categoryId: id,
-      name: name,
-      argb: argb,
-      amount: Decimal.parse(amount),
-    );
+CategorySpend _spend(
+  int id,
+  String name,
+  int argb,
+  String amount, [
+  String iconKey = 'category',
+]) => CategorySpend(
+  categoryId: id,
+  name: name,
+  argb: argb,
+  amount: Decimal.parse(amount),
+  iconKey: iconKey,
+);
 
 final _data = [
   _spend(1, 'Food', 0xFFE53935, '750'),
@@ -138,8 +146,8 @@ void main() {
     final donut = find.byType(PieChart);
     final c = tester.getCenter(donut);
     // Food (75%) spans 270 degrees clockwise from the top; its midpoint is
-    // 135 degrees, on the ring at radius ~94.
-    final p = c + const Offset(66.5, 66.5);
+    // 135 degrees, on the ring at radius ~78.
+    final p = c + const Offset(55, 55);
 
     await tester.tapAt(p);
     await tester.pump();
@@ -150,6 +158,40 @@ void main() {
     await tester.pump();
     expect(find.text('75.0%'), findsNothing);
     expect(find.text('categorized spending'), findsOneWidget);
+  });
+
+  testWidgets('donut shows icons only for slices of at least 4%', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      data: [
+        _spend(1, 'Food', 0xFFE53935, '9300', 'restaurant'),
+        _spend(2, 'Fun', 0xFF1E88E5, '400', 'movie'),
+        _spend(3, 'Pets', 0xFF43A047, '300', 'pets'),
+      ],
+    );
+    Finder inDonut(IconData i) => find.descendant(
+      of: find.byType(SpendingDonut),
+      matching: find.byIcon(i),
+    );
+    expect(inDonut(Icons.restaurant_outlined), findsOneWidget);
+    expect(inDonut(Icons.movie_outlined), findsOneWidget);
+    expect(inDonut(Icons.pets_outlined), findsNothing);
+  });
+
+  testWidgets('spend list rows show the category icon', (tester) async {
+    await _pump(
+      tester,
+      data: [_spend(1, 'Food', 0xFFE53935, '750', 'restaurant')],
+    );
+    expect(
+      find.descendant(
+        of: find.byType(CategorySpendList),
+        matching: find.byIcon(Icons.restaurant_outlined),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a selection dropped by a refresh dims nothing', (tester) async {

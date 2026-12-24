@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../models/finance/category_spend.dart';
 import '../../../utils/currency_format.dart';
+import '../categories/category_avatar.dart';
 
-/// Category rows (dot, name, share, amount, share bar) for the Stats tab.
+/// Category rows (icon, name, share, amount, share bar) for the Stats tab.
 /// Expects [data] already sorted by amount, highest first.
 class CategorySpendList extends StatelessWidget {
   const CategorySpendList({
@@ -71,13 +72,10 @@ class _Row extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                    ),
+                  CategoryAvatar(
+                    iconKey: spend.iconKey,
+                    color: color,
+                    size: 30,
                   ),
                   const SizedBox(width: 10),
                   Expanded(

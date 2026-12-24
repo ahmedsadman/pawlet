@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../../../models/finance/category_spend.dart';
+import '../../../theme/category_icons.dart';
 import '../../../utils/currency_format.dart';
 
 /// Thin-ring donut of spending per category, with the total (or the selected
@@ -26,6 +27,17 @@ class SpendingDonut extends StatelessWidget {
   static const double _size = 220;
   static const double _dimAlpha = 0.3;
 
+  /// Slices below this share get no icon badge; it would not fit.
+  static const double _badgeMinShare = 0.04;
+  static const double _badgeIcon = 18;
+
+  /// Hole radius: leaves room outside the thickest ring for the badges.
+  static const double _centerSpace = _size / 2 - _ringSelected - 16;
+
+  /// Distance from the centre to a badge's middle, just past the selected
+  /// ring and still inside the widget bounds.
+  static const double _badgeRadius = _centerSpace + _ringSelected + 6;
+
   double get _total => data.fold(0.0, (s, c) => s + c.amount.toDouble());
 
   @override
@@ -43,16 +55,7 @@ class SpendingDonut extends StatelessWidget {
               showTitle: false,
             ),
           ]
-        : [
-            for (final c in data)
-              PieChartSectionData(
-                value: c.amount.toDouble(),
-                color: _sliceColor(c, hasSelection),
-                radius: c.categoryId == selectedId ? _ringSelected : _ring,
-                showTitle: false,
-                cornerRadius: 8,
-              ),
-          ];
+        : [for (final c in data) _section(c, hasSelection)];
 
     return SizedBox(
       height: _size,
@@ -63,7 +66,7 @@ class SpendingDonut extends StatelessWidget {
           PieChart(
             PieChartData(
               sections: sections,
-              centerSpaceRadius: _size / 2 - _ringSelected,
+              centerSpaceRadius: _centerSpace,
               sectionsSpace: empty ? 0 : 4,
               startDegreeOffset: -90,
               borderData: FlBorderData(show: false),
@@ -88,6 +91,25 @@ class SpendingDonut extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  PieChartSectionData _section(CategorySpend c, bool hasSelection) {
+    final radius = c.categoryId == selectedId ? _ringSelected : _ring;
+    final color = _sliceColor(c, hasSelection);
+    final badge = c.amount.toDouble() / _total >= _badgeMinShare;
+    return PieChartSectionData(
+      value: c.amount.toDouble(),
+      color: color,
+      radius: radius,
+      showTitle: false,
+      cornerRadius: 8,
+      badgeWidget: badge
+          ? Icon(categoryIcon(c.iconKey), size: _badgeIcon, color: color)
+          : null,
+      // The offset scales the section radius, so derive it from a fixed
+      // badge distance to keep every icon on the same circle.
+      badgePositionPercentageOffset: (_badgeRadius - _centerSpace) / radius,
     );
   }
 
