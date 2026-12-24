@@ -139,15 +139,23 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
         result.note == tx.note) {
       return;
     }
-    await ref
-        .read(financeRepositoryProvider)
-        .updateTransaction(
-          tx.id,
-          amount: result.amount,
-          type: result.type,
-          categoryId: result.categoryId,
-          note: result.note,
-        );
+    try {
+      await ref
+          .read(financeRepositoryProvider)
+          .updateTransaction(
+            tx.id,
+            amount: result.amount,
+            type: result.type,
+            categoryId: result.categoryId,
+            note: result.note,
+          );
+    } on ArgumentError {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save: the note is too long')),
+      );
+      return;
+    }
     if (!mounted) return;
     refreshAllFinance(ref);
   }
@@ -272,6 +280,15 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
       a.date.month == b.date.month &&
       a.date.day == b.date.day;
 
+  Widget _dayHeader(
+    TransactionsPage page,
+    TransactionItem tx,
+    String currency,
+  ) {
+    final day = DateTime(tx.date.year, tx.date.month, tx.date.day);
+    return DayHeader(day: day, net: page.dayNets[day], currency: currency);
+  }
+
   Widget _content(TransactionsPage page, String currency) {
     final grouped = _sortKey.startsWith('date-');
     return Column(
@@ -291,16 +308,7 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
           ],
           for (final (i, tx) in page.transactions.indexed) ...[
             if (grouped && (i == 0 || !_sameDay(page.transactions[i - 1], tx)))
-              DayHeader(
-                day: DateTime(tx.date.year, tx.date.month, tx.date.day),
-                net:
-                    page.dayNets[DateTime(
-                      tx.date.year,
-                      tx.date.month,
-                      tx.date.day,
-                    )],
-                currency: currency,
-              ),
+              _dayHeader(page, tx, currency),
             TransactionRow(
               tx: tx,
               currency: currency,
