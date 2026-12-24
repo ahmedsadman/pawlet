@@ -154,6 +154,13 @@ class BackupService {
         'WHERE category_id IS NOT NULL AND category_id NOT IN '
         '(SELECT id FROM ${AppDatabase.categoriesTable})',
       );
+      // Backups made before category icons existed restore every row with the
+      // column default, so give the default categories their icons back.
+      final restoredCategories = tableRows[AppDatabase.categoriesTable];
+      if (restoredCategories != null &&
+          restoredCategories.any((row) => !row.containsKey('icon'))) {
+        await AppDatabase.backfillDefaultCategoryIcons(txn);
+      }
     });
 
     final settings = root['settings'];

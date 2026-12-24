@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/data/database.dart';
 import 'package:pawlet/data/settings_repository.dart';
 import 'package:pawlet/services/backup_service.dart';
+import 'package:pawlet/theme/category_palette.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -283,6 +284,76 @@ void main() {
       expect(cats, isA<List>());
       expect(cats, hasLength(6));
       await db.close();
+    });
+
+    test('export includes category icons', () async {
+      final db = await openTestDb();
+      final root = await exported(db, await settings());
+      final cats =
+          (root['database'] as Map)[AppDatabase.categoriesTable] as List;
+      for (final c in cats) {
+        expect((c as Map).containsKey('icon'), isTrue);
+      }
+      await db.close();
+    });
+
+    test('restoring a pre-icon backup gives defaults their icons', () async {
+      final src = await openTestDb();
+      final prefs = await settings();
+      final root = await exported(src, prefs);
+      final cats =
+          (root['database'] as Map)[AppDatabase.categoriesTable] as List;
+      for (final c in cats) {
+        (c as Map).remove('icon');
+      }
+      cats.add({
+        'id': 999,
+        'name': 'Tour',
+        'color': 1,
+        'sort_order': 99,
+        'created_at': 1,
+      });
+
+      final dst = await openTestDb();
+      await BackupService(
+        db: dst,
+        settings: prefs,
+      ).importJson(jsonEncode(root));
+
+      final got = {
+        for (final r in await dst.query(AppDatabase.categoriesTable))
+          (r['name'] as String).toLowerCase(): r['icon'],
+      };
+      for (final (name, _, icon) in kDefaultCategories) {
+        expect(got[name.toLowerCase()], icon, reason: name);
+      }
+      expect(got['tour'], 'category');
+      await src.close();
+      await dst.close();
+    });
+
+    test('restoring a backup with icons keeps them verbatim', () async {
+      final src = await openTestDb();
+      await src.update(
+        AppDatabase.categoriesTable,
+        {'icon': 'category'},
+        where: 'name = ?',
+        whereArgs: ['Grocery'],
+      );
+      final prefs = await settings();
+      final json = await BackupService(db: src, settings: prefs).exportJson();
+
+      final dst = await openTestDb();
+      await BackupService(db: dst, settings: prefs).importJson(json);
+
+      final rows = await dst.query(
+        AppDatabase.categoriesTable,
+        where: 'name = ?',
+        whereArgs: ['Grocery'],
+      );
+      expect(rows.single['icon'], 'category');
+      await src.close();
+      await dst.close();
     });
 
     test('restore replaces categories when the backup has them', () async {
