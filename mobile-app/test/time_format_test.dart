@@ -198,6 +198,36 @@ void main() {
     });
   });
 
+  group('dayHeaderLabel', () {
+    final now = DateTime(2026, 12, 25, 10);
+
+    test('labels today, yesterday, weekday and other years', () {
+      expect(
+        dayHeaderLabel(DateTime(2026, 12, 25, 8), now: now),
+        'Today, Dec 25',
+      );
+      expect(
+        dayHeaderLabel(DateTime(2026, 12, 24, 20), now: now),
+        'Yesterday, Dec 24',
+      );
+      expect(
+        dayHeaderLabel(DateTime(2026, 12, 23, 12), now: now),
+        'Wednesday, Dec 23',
+      );
+      expect(
+        dayHeaderLabel(DateTime(2025, 12, 15, 12), now: now),
+        'Monday, Dec 15, 2025',
+      );
+    });
+
+    test('just after midnight is still yesterday', () {
+      expect(
+        dayHeaderLabel(DateTime(2026, 12, 24, 0, 30), now: now),
+        'Yesterday, Dec 24',
+      );
+    });
+  });
+
   group('gapLabel', () {
     test('formats compact durations', () {
       expect(gapLabel(const Duration(seconds: 30)), '<1m');

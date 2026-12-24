@@ -174,6 +174,94 @@ void main() {
     });
   });
 
+  group('transactions dayNets', () {
+    Decimal d(String s) => Decimal.parse(s);
+
+    Future<void> seed(dynamic db) async {
+      var ts = 1;
+      Future<void> add(String amount, String type, DateTime date) async {
+        final m = await insertSms(db, sender: 'S$ts', ts: ts++);
+        await insertTx(
+          db,
+          messageId: m,
+          amount: amount,
+          type: type,
+          date: date,
+        );
+      }
+
+      await add('186567', 'income', DateTime(2026, 12, 24, 9));
+      await add('2340', 'expense', DateTime(2026, 12, 24, 15));
+      await add('10000', 'transfer', DateTime(2026, 12, 24, 18));
+      await add('500', 'transfer', DateTime(2026, 12, 23, 12));
+    }
+
+    test('sums income minus expense per local day', () async {
+      final db = await openTestDb();
+      await seed(db);
+      final page = (await FinanceRepository(
+        db,
+      ).transactions(const TxQuery())).data;
+      expect(d(page.dayNets[DateTime(2026, 12, 24)]!), d('184227'));
+      await db.close();
+    });
+
+    test('leaves out days with a zero net', () async {
+      final db = await openTestDb();
+      await seed(db);
+      final page = (await FinanceRepository(
+        db,
+      ).transactions(const TxQuery())).data;
+      expect(page.dayNets.containsKey(DateTime(2026, 12, 23)), isFalse);
+      await db.close();
+    });
+
+    test('ignores the type filter', () async {
+      final db = await openTestDb();
+      await seed(db);
+      final page = (await FinanceRepository(
+        db,
+      ).transactions(const TxQuery(types: [TxType.expense]))).data;
+      expect(d(page.dayNets[DateTime(2026, 12, 24)]!), d('184227'));
+      await db.close();
+    });
+
+    test('covers the whole day across pages', () async {
+      final db = await openTestDb();
+      await seed(db);
+      final repo = FinanceRepository(db);
+      for (final p in [1, 2]) {
+        final page = (await repo.transactions(
+          TxQuery(
+            types: const [TxType.income, TxType.expense],
+            page: p,
+            pageSize: 1,
+          ),
+        )).data;
+        expect(d(page.dayNets[DateTime(2026, 12, 24)]!), d('184227'));
+      }
+      await db.close();
+    });
+
+    test('a 00:30 local transaction counts for its local day', () async {
+      final db = await openTestDb();
+      final m = await insertSms(db, sender: 'N', ts: 1);
+      await insertTx(
+        db,
+        messageId: m,
+        amount: '75',
+        type: 'expense',
+        date: DateTime(2026, 12, 24, 0, 30),
+      );
+      final page = (await FinanceRepository(
+        db,
+      ).transactions(const TxQuery())).data;
+      expect(d(page.dayNets[DateTime(2026, 12, 24)]!), d('-75'));
+      expect(page.dayNets.length, 1);
+      await db.close();
+    });
+  });
+
   group('summary', () {
     test('gap-fills months between range endpoints with zeros', () async {
       final db = await openTestDb();

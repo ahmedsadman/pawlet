@@ -164,6 +164,8 @@ class FinanceRepository {
 
   // ---- transactions -------------------------------------------------------
 
+  static DateTime _localDay(DateTime t) => DateTime(t.year, t.month, t.day);
+
   Future<CachedResult<TransactionsPage>> transactions(TxQuery query) async {
     final where = <String>[];
     final args = <Object?>[];
@@ -179,20 +181,27 @@ class FinanceRepository {
 
     // Totals: date range only, type filter ignored, transfers excluded.
     final totalsRows = await _db.rawQuery(
-      'SELECT type, normalized_amount FROM ${AppDatabase.transactionsTable} t '
+      'SELECT type, normalized_amount, date FROM ${AppDatabase.transactionsTable} t '
       '$rangeClause',
       args,
     );
     var income = Decimal.zero;
     var expense = Decimal.zero;
+    final nets = <DateTime, Decimal>{};
     for (final row in totalsRows) {
       final type = row['type'] as String;
       final amount = Decimal.parse(row['normalized_amount'] as String);
+      if (type != 'income' && type != 'expense') continue;
+      final signed = type == 'income' ? amount : -amount;
       if (type == 'income') {
         income += amount;
-      } else if (type == 'expense') {
+      } else {
         expense += amount;
       }
+      final day = _localDay(
+        DateTime.fromMillisecondsSinceEpoch(row['date'] as int),
+      );
+      nets[day] = (nets[day] ?? Decimal.zero) + signed;
     }
 
     // Type filter applies to the listing + count only.
@@ -230,6 +239,12 @@ class FinanceRepository {
     );
 
     final items = rows.map(_txFromRow).toList();
+    final dayNets = <DateTime, String>{};
+    for (final item in items) {
+      final day = _localDay(item.date);
+      final net = nets[day];
+      if (net != null && net != Decimal.zero) dayNets[day] = net.toString();
+    }
     return _ok(
       TransactionsPage(
         transactions: items,
@@ -237,6 +252,7 @@ class FinanceRepository {
         page: query.page,
         pageSize: query.pageSize,
         totals: Totals(income: income.toString(), expense: expense.toString()),
+        dayNets: dayNets,
       ),
     );
   }
