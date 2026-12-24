@@ -1,0 +1,101 @@
+import 'package:flutter/material.dart';
+
+import '../../../theme/category_icons.dart';
+
+const int _kIconsPerRow = 7;
+const double _kIconCell = 36;
+
+/// Grouped grid of category icons. Scrolls vertically on its own and builds
+/// every cell eagerly.
+class CategoryIconPicker extends StatelessWidget {
+  const CategoryIconPicker({
+    required this.selected,
+    required this.color,
+    required this.onSelected,
+    super.key,
+  });
+
+  final String selected;
+  final Color color;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SingleChildScrollView(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final gap =
+              (constraints.maxWidth - _kIconsPerRow * _kIconCell) /
+              (_kIconsPerRow - 1);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (title, keys) in kCategoryIconGroups) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 8),
+                  child: Text(
+                    title.toUpperCase(),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ),
+                Wrap(
+                  spacing: gap.isFinite && gap > 0 ? gap - 0.01 : 4,
+                  runSpacing: 8,
+                  children: [
+                    for (final k in keys)
+                      _IconCell(
+                        iconKey: k,
+                        selected: k == selected,
+                        color: color,
+                        onTap: () => onSelected(k),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _IconCell extends StatelessWidget {
+  const _IconCell({
+    required this.iconKey,
+    required this.selected,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String iconKey;
+  final bool selected;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        key: ValueKey(selected ? 'icon-selected-$iconKey' : 'icon-$iconKey'),
+        width: _kIconCell,
+        height: _kIconCell,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: selected ? color : scheme.surfaceContainerHighest,
+        ),
+        child: Icon(
+          categoryIcon(iconKey),
+          size: 20,
+          color: selected ? scheme.surface : scheme.onSurface,
+        ),
+      ),
+    );
+  }
+}
