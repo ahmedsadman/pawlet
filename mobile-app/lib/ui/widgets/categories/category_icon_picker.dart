@@ -42,19 +42,28 @@ class CategoryIconPicker extends StatelessWidget {
                     ),
                   ),
                 ),
-                Wrap(
-                  spacing: gap.isFinite && gap > 0 ? gap - 0.01 : 4,
-                  runSpacing: 8,
-                  children: [
-                    for (final k in keys)
-                      _IconCell(
-                        iconKey: k,
-                        selected: k == selected,
-                        color: color,
-                        onTap: () => onSelected(k),
-                      ),
-                  ],
-                ),
+                for (var i = 0; i < keys.length; i += _kIconsPerRow)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        for (final (j, k)
+                            in keys
+                                .skip(i)
+                                .take(_kIconsPerRow)
+                                .toList()
+                                .indexed) ...[
+                          if (j > 0) SizedBox(width: gap),
+                          _IconCell(
+                            iconKey: k,
+                            selected: k == selected,
+                            color: color,
+                            onTap: () => onSelected(k),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
               ],
             ],
           );
