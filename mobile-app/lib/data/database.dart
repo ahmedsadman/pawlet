@@ -203,22 +203,25 @@ class AppDatabase {
     }
   }
 
-  /// Inserts each of [names] (which must be in [kDefaultCategories]) at the
-  /// end of the user's order, unless a category of that name, ignoring case,
-  /// already exists.
+  /// The defaults the v14 step adds, frozen so the migration never depends
+  /// on [kDefaultCategories], which may change later.
+  static const List<(String name, int argb, String icon)> _v14Defaults = [
+    ('Restaurants', 0xFFF0C6C6, 'restaurant'),
+    ('Shopping', 0xFFEED49F, 'shopping_bag'),
+  ];
+
+  /// Inserts each of [defaults] at the end of the user's order, unless a
+  /// category of that name, ignoring case, already exists.
   static Future<void> _addMissingDefaults(
     DatabaseExecutor db,
-    List<String> names,
+    List<(String name, int argb, String icon)> defaults,
   ) async {
-    for (final name in names) {
+    for (final (name, argb, icon) in defaults) {
       final exists = await db.rawQuery(
         'SELECT 1 FROM $categoriesTable WHERE name = ? COLLATE NOCASE',
         [name],
       );
       if (exists.isNotEmpty) continue;
-      final (_, argb, icon) = kDefaultCategories.firstWhere(
-        (c) => c.$1 == name,
-      );
       final max = await db.rawQuery(
         'SELECT MAX(sort_order) AS m FROM $categoriesTable',
       );
@@ -235,8 +238,13 @@ class AppDatabase {
   /// Gives each default category that still carries the fallback icon its
   /// catalogue icon. Matches by name ignoring case, so a default the user
   /// renamed keeps the fallback and a user icon is never overwritten.
-  static Future<void> backfillDefaultCategoryIcons(DatabaseExecutor db) async {
-    for (final (name, _, icon) in kDefaultCategories) {
+  /// [defaults] restricts which names are touched; it defaults to all of
+  /// [kDefaultCategories].
+  static Future<void> backfillDefaultCategoryIcons(
+    DatabaseExecutor db, {
+    List<(String name, int argb, String icon)>? defaults,
+  }) async {
+    for (final (name, _, icon) in defaults ?? kDefaultCategories) {
       await db.rawUpdate(
         'UPDATE $categoriesTable SET icon = ? '
         "WHERE name = ? COLLATE NOCASE AND icon = '$kFallbackCategoryIcon'",
@@ -426,8 +434,10 @@ class AppDatabase {
     // Runs for every older version: devices below 12 already got all the
     // defaults from the create step, and the name check skips them.
     if (oldVersion < 14) {
-      await _addMissingDefaults(db, const ['Restaurants', 'Shopping']);
-      await backfillDefaultCategoryIcons(db);
+      await _addMissingDefaults(db, _v14Defaults);
+      // Only the two new names: a deliberate fallback icon on an older
+      // default must survive.
+      await backfillDefaultCategoryIcons(db, defaults: _v14Defaults);
     }
   }
 }
