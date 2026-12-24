@@ -38,4 +38,14 @@ void main() {
     expect(find.byType(Icon), findsNothing);
     expect(find.textContaining('BDT', findRichText: true), findsNothing);
   });
+
+  testWidgets('net is announced with its direction', (tester) async {
+    final handle = tester.ensureSemantics();
+    await _pump(tester, net: '-8910.31');
+    expect(find.bySemanticsLabel('Net spent 8,910.31 BDT'), findsOneWidget);
+
+    await _pump(tester, net: '184227');
+    expect(find.bySemanticsLabel('Net earned 184,227.00 BDT'), findsOneWidget);
+    handle.dispose();
+  });
 }
