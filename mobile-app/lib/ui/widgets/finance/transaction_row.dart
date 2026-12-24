@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../../models/finance/transaction.dart';
 import '../../../utils/time_format.dart';
+import '../categories/category_avatar.dart';
 import '../expand_reveal.dart';
 import 'amount_text.dart';
 import 'backing_message.dart';
-import 'finance_badge.dart';
 
 /// A transaction list row. Tapping toggles an expanded panel showing the
 /// backing SMS message (and its paired counterpart for transfers). Manual rows
-/// (no backing SMS) show a pencil icon and do not expand.
+/// (no backing SMS) do not expand.
 class TransactionRow extends StatelessWidget {
   const TransactionRow({
     required this.tx,
@@ -32,6 +32,11 @@ class TransactionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final categorized = tx.categoryName != null;
+    Widget metaIcon(IconData icon) => Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Icon(icon, size: 13, color: theme.colorScheme.outline),
+    );
     return Column(
       children: [
         InkWell(
@@ -42,6 +47,8 @@ class TransactionRow extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                _Leading(tx: tx),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -53,44 +60,21 @@ class TransactionRow extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                      Row(
+                        key: const ValueKey('tx-meta'),
                         children: [
-                          if (tx.isManual)
-                            Icon(
-                              Icons.edit_outlined,
-                              size: 14,
-                              color: theme.colorScheme.outline,
-                            ),
-                          if (tx.isCreditCard) const FinanceBadge('Credit'),
-                          if (tx.type == TxType.transfer)
-                            const FinanceBadge('Transfer'),
-                          if (tx.pairedWithId != null)
-                            Icon(
-                              Icons.swap_horiz,
-                              size: 14,
-                              color: theme.colorScheme.outline,
-                            ),
+                          if (categorized && tx.isManual)
+                            metaIcon(Icons.edit_outlined),
+                          if (categorized && tx.isCreditCard)
+                            metaIcon(Icons.credit_card_outlined),
                           if (tx.billId != null)
-                            Icon(
-                              Icons.receipt_long_outlined,
-                              size: 14,
-                              color: theme.colorScheme.outline,
-                            ),
-                          if (tx.categoryName case final name?)
-                            FinanceBadge(
-                              name,
-                              color: Color(
-                                tx.categoryArgb ??
-                                    theme.colorScheme.outline.toARGB32(),
+                            metaIcon(Icons.receipt_long_outlined),
+                          Flexible(
+                            child: Text(
+                              dateTimeLabel(tx.date),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.outline,
                               ),
-                            ),
-                          Text(
-                            dateTimeLabel(tx.date),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.outline,
                             ),
                           ),
                         ],
@@ -141,6 +125,77 @@ class _MessagePanel extends StatelessWidget {
             if (tx.message != null) const SizedBox(height: 12),
             BackingMessage(paired),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The 38px leading slot: the category avatar, or a neutral source icon when
+/// uncategorized, with a link / transfer badge on the bottom-right corner.
+class _Leading extends StatelessWidget {
+  const _Leading({required this.tx});
+
+  final TransactionItem tx;
+
+  static const _size = 38.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final badgeIcon = tx.pairedWithId != null
+        ? Icons.link
+        : tx.type == TxType.transfer
+        ? Icons.sync_alt
+        : null;
+    final Widget base = tx.categoryName != null
+        ? CategoryAvatar(
+            iconKey: tx.categoryIcon,
+            color: Color(tx.categoryArgb ?? scheme.outline.toARGB32()),
+            size: _size,
+          )
+        : Container(
+            width: _size,
+            height: _size,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: scheme.surfaceContainerHighest,
+            ),
+            child: Icon(
+              tx.isCreditCard
+                  ? Icons.credit_card_outlined
+                  : tx.isManual
+                  ? Icons.edit_outlined
+                  : Icons.account_balance_outlined,
+              size: 20,
+              color: scheme.outline,
+            ),
+          );
+    return SizedBox(
+      key: const ValueKey('tx-leading'),
+      width: _size,
+      height: _size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          base,
+          if (badgeIcon != null)
+            Positioned(
+              right: -4,
+              bottom: -4,
+              child: Container(
+                key: const ValueKey('tx-badge'),
+                width: 18,
+                height: 18,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                ),
+                child: Icon(badgeIcon, size: 12, color: scheme.outline),
+              ),
+            ),
         ],
       ),
     );
