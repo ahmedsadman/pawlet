@@ -24,7 +24,7 @@ void main() {
       expect(list.map((c) => c.argb), [
         for (final d in kDefaultCategories) d.$2,
       ]);
-      expect(list.map((c) => c.sortOrder), [0, 1, 2, 3, 4, 5]);
+      expect(list.map((c) => c.sortOrder), [0, 1, 2, 3, 4, 5, 6, 7]);
     });
 
     test('insert appends with next sort_order and trims name', () async {
@@ -32,7 +32,7 @@ void main() {
       final c = await r.insert(name: '  Pets ', argb: 1);
       expect(c.name, 'Pets');
       expect(c.argb, 1);
-      expect(c.sortOrder, 6);
+      expect(c.sortOrder, 8);
       expect((await r.list()).last, c);
     });
 
@@ -116,7 +116,7 @@ void main() {
         whereArgs: [txId],
       );
       expect(rows.single['category_id'], isNull);
-      expect(await r.list(), hasLength(5));
+      expect(await r.list(), hasLength(kDefaultCategories.length - 1));
     });
 
     test('suggestColor picks an unused pool color', () async {

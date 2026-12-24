@@ -282,7 +282,7 @@ void main() {
       final root = await exported(db, await settings());
       final cats = (root['database'] as Map)[AppDatabase.categoriesTable];
       expect(cats, isA<List>());
-      expect(cats, hasLength(6));
+      expect(cats, hasLength(8));
       await db.close();
     });
 
