@@ -1,118 +1,126 @@
 import 'package:flutter/material.dart';
 
 import '../../../models/finance/category.dart';
+import 'category_avatar.dart';
 
-/// Two-column category picker for step 2 of the add flow. Scrolls internally,
-/// so the parent must bound its height.
+const double _avatarSize = 40;
+// The selected ring sits outside the avatar (4px each side), so every cell
+// reserves this much room to keep the grid still when selection changes.
+const double _avatarSlot = _avatarSize + 8;
+const double _labelSize = 11;
+
+/// Four-column icon picker for step 2 of the add flow. Scrolls internally, so
+/// the parent must bound its height.
+///
+/// Tapping the selected cell reports `null` only when [allowDeselect] is set;
+/// otherwise it re-reports the same id.
 class CategoryGrid extends StatelessWidget {
   const CategoryGrid({
     required this.categories,
     required this.selectedId,
     required this.onSelected,
     required this.onAddNew,
+    this.allowDeselect = false,
     super.key,
   });
 
   final List<Category> categories;
   final int? selectedId;
-  final ValueChanged<int> onSelected;
+  final ValueChanged<int?> onSelected;
   final VoidCallback onAddNew;
+  final bool allowDeselect;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final labelHeight =
+        MediaQuery.textScalerOf(context).scale(_labelSize) * 1.5;
     return GridView.builder(
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
-        mainAxisExtent: 48,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisSpacing: 4,
+        crossAxisSpacing: 4,
+        mainAxisExtent: _avatarSlot + 4 + labelHeight,
       ),
       itemCount: categories.length + 1,
       itemBuilder: (context, i) {
         if (i == categories.length) {
-          return _Tile(
-            label: '+ New category',
-            color: scheme.onSurfaceVariant,
-            showDot: false,
+          return _Cell(
+            label: 'New',
             selected: false,
             onTap: onAddNew,
+            avatar: Container(
+              width: _avatarSize,
+              height: _avatarSize,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: scheme.outline),
+              ),
+              child: Icon(
+                Icons.add,
+                size: _avatarSize * 0.52,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
           );
         }
         final c = categories[i];
-        return _Tile(
+        final selected = c.id == selectedId;
+        return _Cell(
           label: c.name,
-          color: Color(c.argb),
-          showDot: true,
-          selected: c.id == selectedId,
-          onTap: () => onSelected(c.id),
+          selected: selected,
+          onTap: () => onSelected(selected && allowDeselect ? null : c.id),
+          avatar: CategoryAvatar(
+            iconKey: c.iconKey,
+            color: Color(c.argb),
+            size: _avatarSize,
+            selected: selected,
+          ),
         );
       },
     );
   }
 }
 
-class _Tile extends StatelessWidget {
-  const _Tile({
+class _Cell extends StatelessWidget {
+  const _Cell({
     required this.label,
-    required this.color,
-    required this.showDot,
     required this.selected,
     required this.onTap,
+    required this.avatar,
   });
 
   final String label;
-  final Color color;
-  final bool showDot;
   final bool selected;
   final VoidCallback onTap;
+  final Widget avatar;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: selected
-              ? color.withValues(alpha: 0.16)
-              : scheme.surfaceContainerHighest.withValues(alpha: 0.4),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected ? color : Colors.transparent,
-            width: 1.5,
+      child: Column(
+        children: [
+          SizedBox(
+            width: _avatarSlot,
+            height: _avatarSlot,
+            child: Center(child: avatar),
           ),
-        ),
-        child: Row(
-          children: [
-            if (showDot) ...[
-              Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 8),
-            ],
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: showDot ? scheme.onSurface : color,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: scheme.onSurface,
+              fontSize: _labelSize,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             ),
-            if (selected)
-              Text(
-                '✓',
-                style: TextStyle(color: color, fontWeight: FontWeight.w700),
-              ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
