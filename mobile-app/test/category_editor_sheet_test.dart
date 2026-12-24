@@ -91,8 +91,21 @@ Future<void> _open(WidgetTester tester) async {
 }
 
 Future<void> _tapSave(WidgetTester tester) async {
-  await tester.ensureVisible(find.text('Save'));
   await tester.tap(find.text('Save'));
+}
+
+/// Save must be on screen without scrolling: inside the sheet's bounds and
+/// above the keyboard.
+void _expectSaveVisible(WidgetTester tester, double visibleBottom) {
+  final save = tester.getRect(find.text('Save'));
+  final sheet = tester.getRect(find.byType(BottomSheet));
+  expect(save.bottom, lessThanOrEqualTo(visibleBottom));
+  expect(save.top, greaterThanOrEqualTo(sheet.top));
+  expect(
+    find.text('Save').hitTestable().evaluate().length,
+    1,
+    reason: 'Save is hit-testable',
+  );
 }
 
 void main() {
@@ -198,15 +211,32 @@ void main() {
     expect(count, 64);
   });
 
-  testWidgets('Save stays reachable with the picker open on a small screen', (
+  testWidgets('Save stays visible on a small screen and on 800x600', (
     tester,
   ) async {
+    for (final size in [const Size(360, 640), const Size(800, 600)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_host(_FakeRepo(), (_) {}));
+      await _open(tester);
+      _expectSaveVisible(tester, size.height);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('Save stays visible with the keyboard open', (tester) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(_host(_FakeRepo(), (_) {}));
     await _open(tester);
-    expect(tester.getRect(find.text('Save')).bottom, lessThanOrEqualTo(640));
+    _expectSaveVisible(tester, 640 - 280);
+    await tester.enterText(find.byType(TextField), 'Pets');
+    await _tapSave(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Save'), findsNothing);
   });
 
   testWidgets('duplicate name shows inline error and stays open', (

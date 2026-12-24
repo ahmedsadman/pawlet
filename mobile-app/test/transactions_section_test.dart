@@ -450,7 +450,6 @@ void main() {
     await tester.tap(find.text('+ New'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Travel');
-    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Save').last);
     await tester.tap(find.widgetWithText(FilledButton, 'Save').last);
     await tester.pumpAndSettle();
 
@@ -486,7 +485,6 @@ void main() {
     await tester.tap(find.text('+ New'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Travel');
-    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Save').last);
     await tester.tap(find.widgetWithText(FilledButton, 'Save').last);
     await tester.pumpAndSettle();
     expect(loads, 2);

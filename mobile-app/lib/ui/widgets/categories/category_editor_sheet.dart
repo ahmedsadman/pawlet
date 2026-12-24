@@ -7,6 +7,7 @@ import '../../../state/finance_providers.dart';
 import '../../../state/providers.dart';
 import '../../../theme/category_palette.dart';
 import '../../../utils/hex_color.dart';
+import '../keyboard_inset.dart';
 import '../sheet_parts.dart';
 import 'category_avatar.dart';
 import 'category_icon_picker.dart';
@@ -127,84 +128,108 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
   Widget build(BuildContext context) {
     final argb = _argb;
     final isPoolColor = argb != null && kCategoryAccentPool.contains(argb);
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SheetBody(
-        children: [
-          SheetTitle(
-            widget.existing == null ? 'New category' : 'Edit category',
-          ),
-          const SizedBox(height: 8),
-          Center(
-            child: Column(
-              children: [
-                CategoryAvatar(
-                  iconKey: _iconKey,
-                  color: Color(argb ?? kCategoryAccentPool.first),
-                  size: 56,
+    return SafeArea(
+      bottom: false,
+      child: KeyboardInset(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SheetTitle(
+                      widget.existing == null
+                          ? 'New category'
+                          : 'Edit category',
+                    ),
+                    const SizedBox(height: 8),
+                    Center(
+                      child: Column(
+                        children: [
+                          CategoryAvatar(
+                            iconKey: _iconKey,
+                            color: Color(argb ?? kCategoryAccentPool.first),
+                            size: 56,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Preview',
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _name,
+                      autofocus: widget.existing == null,
+                      maxLength: kCategoryNameMaxLength,
+                      textCapitalization: TextCapitalization.sentences,
+                      onChanged: (_) {
+                        if (_error != null) setState(() => _error = null);
+                      },
+                      onSubmitted: (_) => _save(),
+                      decoration: InputDecoration(
+                        labelText: 'Name',
+                        errorText: _error,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        for (final c in kCategoryAccentPool)
+                          _Swatch(
+                            argb: c,
+                            selected: c == argb,
+                            onTap: () => setState(() => _argb = c),
+                          ),
+                        _CustomSwatch(
+                          selectedArgb: isPoolColor ? null : argb,
+                          onTap: _pickCustom,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text('Icon', style: Theme.of(context).textTheme.labelLarge),
+                    const SizedBox(height: 4),
+                    SizedBox(
+                      height: (MediaQuery.sizeOf(context).height * 0.32).clamp(
+                        160.0,
+                        280.0,
+                      ),
+                      child: CategoryIconPicker(
+                        selected: _iconKey,
+                        color: Color(argb ?? kCategoryAccentPool.first),
+                        onSelected: (k) => setState(() => _iconKey = k),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'Preview',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _name,
-            autofocus: widget.existing == null,
-            maxLength: kCategoryNameMaxLength,
-            textCapitalization: TextCapitalization.sentences,
-            onChanged: (_) {
-              if (_error != null) setState(() => _error = null);
-            },
-            onSubmitted: (_) => _save(),
-            decoration: InputDecoration(labelText: 'Name', errorText: _error),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (final c in kCategoryAccentPool)
-                _Swatch(
-                  argb: c,
-                  selected: c == argb,
-                  onTap: () => setState(() => _argb = c),
-                ),
-              _CustomSwatch(
-                selectedArgb: isPoolColor ? null : argb,
-                onTap: _pickCustom,
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text('Icon', style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: 4),
-          SizedBox(
-            height: (MediaQuery.sizeOf(context).height * 0.32).clamp(
-              160.0,
-              280.0,
             ),
-            child: CategoryIconPicker(
-              selected: _iconKey,
-              color: Color(argb ?? kCategoryAccentPool.first),
-              onSelected: (k) => setState(() => _iconKey = k),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: argb == null || _saving ? null : _save,
+                  child: const Text('Save'),
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: argb == null || _saving ? null : _save,
-              child: const Text('Save'),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
