@@ -29,6 +29,13 @@ class CachedResult<T> {
   final T data;
 }
 
+/// A note longer than [kNoteMaxLength] characters. An [ArgumentError], so
+/// callers that only care about bad input can still catch that.
+class NoteTooLongException extends ArgumentError {
+  NoteTooLongException(Object? note)
+    : super.value(note, 'note', 'must be at most $kNoteMaxLength characters');
+}
+
 /// Reads finance data from the local sqflite database (trends, summary,
 /// paginated transactions with totals, bills). Transfers are excluded from
 /// income/expense aggregates everywhere.
@@ -164,8 +171,6 @@ class FinanceRepository {
 
   // ---- transactions -------------------------------------------------------
 
-  static DateTime _localDay(DateTime t) => DateTime(t.year, t.month, t.day);
-
   Future<CachedResult<TransactionsPage>> transactions(TxQuery query) async {
     final where = <String>[];
     final args = <Object?>[];
@@ -185,25 +190,6 @@ class FinanceRepository {
       '$rangeClause',
       args,
     );
-    var income = Decimal.zero;
-    var expense = Decimal.zero;
-    final nets = <DateTime, Decimal>{};
-    for (final row in totalsRows) {
-      final type = row['type'] as String;
-      final amount = Decimal.parse(row['normalized_amount'] as String);
-      if (type != 'income' && type != 'expense') continue;
-      final signed = type == 'income' ? amount : -amount;
-      if (type == 'income') {
-        income += amount;
-      } else {
-        expense += amount;
-      }
-      final day = _localDay(
-        DateTime.fromMillisecondsSinceEpoch(row['date'] as int),
-      );
-      nets[day] = (nets[day] ?? Decimal.zero) + signed;
-    }
-
     // Type filter applies to the listing + count only.
     final filterWhere = [...where];
     final filterArgs = [...args];
@@ -239,12 +225,49 @@ class FinanceRepository {
     );
 
     final items = rows.map(_txFromRow).toList();
-    final dayNets = <DateTime, String>{};
-    for (final item in items) {
-      final day = _localDay(item.date);
-      final net = nets[day];
-      if (net != null && net != Decimal.zero) dayNets[day] = net.toString();
+
+    // Day nets are only shown when the list is grouped by date, and only for
+    // the days on this page; an int range check skips every other row cheaply.
+    final pageDays = query.sortBy == 'date'
+        ? {for (final item in items) startOfDay(item.date)}
+        : <DateTime>{};
+    final days = pageDays.toList()..sort();
+    final netsFrom = days.isEmpty ? 0 : days.first.millisecondsSinceEpoch;
+    final netsUntil = days.isEmpty
+        ? 0
+        : DateTime(
+            days.last.year,
+            days.last.month,
+            days.last.day + 1,
+          ).millisecondsSinceEpoch;
+
+    var income = Decimal.zero;
+    var expense = Decimal.zero;
+    final nets = <DateTime, Decimal>{};
+    for (final row in totalsRows) {
+      final isIncome = switch (row['type'] as String) {
+        'income' => true,
+        'expense' => false,
+        _ => null,
+      };
+      if (isIncome == null) continue;
+      final amount = Decimal.parse(row['normalized_amount'] as String);
+      if (isIncome) {
+        income += amount;
+      } else {
+        expense += amount;
+      }
+      final ms = row['date'] as int;
+      if (ms < netsFrom || ms >= netsUntil) continue;
+      final day = startOfDay(DateTime.fromMillisecondsSinceEpoch(ms));
+      if (!pageDays.contains(day)) continue;
+      nets[day] = (nets[day] ?? Decimal.zero) + (isIncome ? amount : -amount);
     }
+    final dayNets = {
+      for (final MapEntry(:key, :value) in nets.entries)
+        if (value != Decimal.zero) key: value.toString(),
+    };
+
     return _ok(
       TransactionsPage(
         transactions: items,
@@ -299,11 +322,7 @@ class FinanceRepository {
     final trimmed = note?.trim();
     if (trimmed == null || trimmed.isEmpty) return null;
     if (trimmed.characters.length > kNoteMaxLength) {
-      throw ArgumentError.value(
-        note,
-        'note',
-        'must be at most $kNoteMaxLength characters',
-      );
+      throw NoteTooLongException(note);
     }
     return trimmed;
   }

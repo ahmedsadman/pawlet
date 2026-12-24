@@ -38,13 +38,14 @@ class DateRange {
   int get hashCode => Object.hash(from, to);
 }
 
-DateTime _startOfDay(DateTime d) => DateTime(d.year, d.month, d.day);
+/// Local midnight of [d]'s calendar day (the key for per-day grouping).
+DateTime startOfDay(DateTime d) => DateTime(d.year, d.month, d.day);
 
 DateTime _endOfDay(DateTime d) =>
     DateTime(d.year, d.month, d.day, 23, 59, 59, 999);
 
 DateRange _fromDays(DateTime now, int days) => DateRange(
-  from: _startOfDay(now.subtract(Duration(days: days))),
+  from: startOfDay(now.subtract(Duration(days: days))),
   to: _endOfDay(now),
 );
 
