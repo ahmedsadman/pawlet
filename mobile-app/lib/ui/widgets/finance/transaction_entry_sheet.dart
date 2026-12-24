@@ -7,10 +7,9 @@ import '../../../state/finance_providers.dart';
 import '../../../state/providers.dart';
 import '../../../utils/currency_format.dart';
 import '../../../utils/time_format.dart';
-import '../bottom_fade.dart';
 import '../categories/category_editor_sheet.dart';
-import '../categories/category_grid.dart';
 import '../categories/category_selection.dart';
+import '../categories/category_step.dart';
 import '../keyboard_inset.dart';
 
 /// Opens the "add manual transaction" bottom sheet. Resolves to `true` when a
@@ -157,20 +156,10 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
       child: KeyboardInset(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            layoutBuilder: (current, previous) => Stack(
-              alignment: Alignment.topCenter,
-              children: [...previous, ?current],
-            ),
-            transitionBuilder: (child, animation) => SlideTransition(
-              position: Tween(
-                begin: Offset(child.key == const ValueKey(1) ? 1 : -1, 0),
-                end: Offset.zero,
-              ).animate(animation),
-              child: child,
-            ),
-            child: _step == 0 ? _stepOne(theme) : _stepTwo(theme),
+          child: TwoStepSwitcher(
+            step: _step,
+            first: _stepOne(theme),
+            second: _stepTwo(theme),
           ),
         ),
       ),
@@ -180,7 +169,6 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
   Widget _stepOne(ThemeData theme) {
     final isExpense = _type == TxType.expense;
     return SingleChildScrollView(
-      key: const ValueKey(0),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -255,52 +243,25 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
 
   Widget _stepTwo(ThemeData theme) {
     final categoriesAsync = ref.watch(categoriesProvider);
-    final loaded = categoriesAsync.value;
     final selected = liveCategoryId(categoriesAsync, _categoryId);
     final amount = double.tryParse(_amount.text.trim()) ?? 0;
-    final screenHeight = MediaQuery.sizeOf(context).height;
     return SingleChildScrollView(
-      key: const ValueKey(1),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              IconButton(
-                tooltip: 'Back',
-                icon: const Icon(Icons.arrow_back),
-                onPressed: _saving ? null : () => _goToStep(0),
-              ),
-              Expanded(
-                child: Text(
-                  'Expense · ${formatMoney(amount, kBaseCurrency)} · '
-                  '${dateLabel(_date)}',
-                  style: theme.textTheme.titleMedium,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+          CategoryStepHeader(
+            title:
+                'Expense · ${formatMoney(amount, kBaseCurrency)} · '
+                '${dateLabel(_date)}',
+            onBack: _saving ? null : () => _goToStep(0),
           ),
           const SizedBox(height: 8),
-          SizedBox(
-            // Capped at 40% of the screen, but never so tall that the rest of
-            // the step overflows on short screens.
-            height: (screenHeight * 0.4).clamp(120.0, 320.0),
-            child: loaded != null
-                ? BottomFade(
-                    child: CategoryGrid(
-                      categories: loaded,
-                      selectedId: selected,
-                      onSelected: (id) => setState(() => _categoryId = id),
-                      onAddNew: _addCategory,
-                    ),
-                  )
-                : Center(
-                    child: categoriesAsync.hasError
-                        ? const Text('Could not load categories')
-                        : const CircularProgressIndicator(),
-                  ),
+          CategoryStepGrid(
+            categories: categoriesAsync,
+            selectedId: selected,
+            onSelected: (id) => setState(() => _categoryId = id),
+            onAddNew: _addCategory,
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,

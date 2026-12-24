@@ -14,3 +14,7 @@ int? liveCategoryId(AsyncValue<List<Category>> categories, int? id) {
   if (loaded == null) return id;
   return loaded.any((c) => c.id == id) ? id : null;
 }
+
+/// The category with [id] in [categories], or null when absent or [id] is null.
+Category? categoryById(List<Category> categories, int? id) =>
+    id == null ? null : categories.where((c) => c.id == id).firstOrNull;
