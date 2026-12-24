@@ -95,6 +95,7 @@ Future<void> _pumpManual(WidgetTester tester) => _pumpOne(
 );
 
 class _RecordingRepo implements FinanceRepository {
+  bool throwOnUpdate = false;
   final calls =
       <({int id, String amount, TxType type, int? categoryId, String? note})>[];
 
@@ -105,13 +106,16 @@ class _RecordingRepo implements FinanceRepository {
     required TxType type,
     int? categoryId,
     required String? note,
-  }) async => calls.add((
-    id: id,
-    amount: amount,
-    type: type,
-    categoryId: categoryId,
-    note: note,
-  ));
+  }) async {
+    if (throwOnUpdate) throw ArgumentError('note too long');
+    calls.add((
+      id: id,
+      amount: amount,
+      type: type,
+      categoryId: categoryId,
+      note: note,
+    ));
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>
@@ -395,6 +399,21 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
     expect(repo.calls.single.categoryId, isNull);
+  });
+
+  testWidgets('a rejected note shows a message instead of failing silently', (
+    tester,
+  ) async {
+    final repo = await _pumpEdit(tester, categorized());
+    repo.throwOnUpdate = true;
+    await tester.longPress(find.text('ACME'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Amount'), '77');
+    await _toStep2(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not save: the note is too long'), findsOneWidget);
+    expect(repo.calls, isEmpty);
   });
 
   testWidgets('income shows Save on step 1 and clears the category', (
