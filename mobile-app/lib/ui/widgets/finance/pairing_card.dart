@@ -6,6 +6,7 @@ import '../../../models/finance/sms_text.dart';
 import '../../../theme/catppuccin_theme.dart';
 import '../../../utils/currency_format.dart';
 import '../../../utils/time_format.dart';
+import '../categories/category_avatar.dart';
 import '../expand_reveal.dart';
 import 'amount_text.dart';
 import 'backing_message.dart';
@@ -212,9 +213,21 @@ class _LegRow extends StatelessWidget {
                 ),
                 if (leg.categoryName != null) ...[
                   const SizedBox(height: 4),
-                  FinanceBadge(
-                    leg.categoryName!,
-                    color: Color(leg.categoryArgb ?? 0xFF9399B2),
+                  Row(
+                    children: [
+                      CategoryAvatar(
+                        size: 20,
+                        iconKey: leg.categoryIcon,
+                        color: Color(leg.categoryArgb ?? 0xFF9399B2),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        leg.categoryName!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.outline,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ],

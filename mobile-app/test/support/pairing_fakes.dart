@@ -19,6 +19,7 @@ PairingLeg pairingLeg(
   int? messageId,
   String? categoryName,
   int? categoryArgb,
+  String? categoryIcon,
 }) => PairingLeg(
   id: id,
   messageId: messageId,
@@ -32,6 +33,7 @@ PairingLeg pairingLeg(
   date: _base.subtract(ago),
   categoryName: categoryName,
   categoryArgb: categoryArgb,
+  categoryIcon: categoryIcon,
   message: messageId == null
       ? null
       : SmsText(
