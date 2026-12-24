@@ -79,9 +79,11 @@ String _day(DateTime t, DateTime now) => switch (_calendarDaysBefore(t, now)) {
 
 /// Day-group header: `Today, Dec 25`, `Yesterday, Dec 24`,
 /// `Wednesday, Dec 23`, and `Monday, Dec 15, 2025` (year only when it is not
-/// the current one).
+/// the current one). Unlike the other labels it does not clamp a future time to
+/// `now`: a future day shows its own weekday, so it never repeats "Today".
 String dayHeaderLabel(DateTime time, {DateTime? now}) {
-  final (t, n) = _resolve(time, now);
+  final t = time.toLocal();
+  final n = (now ?? DateTime.now()).toLocal();
   final md = monthDayLabel(t);
   return switch (_calendarDaysBefore(t, n)) {
     0 => 'Today, $md',

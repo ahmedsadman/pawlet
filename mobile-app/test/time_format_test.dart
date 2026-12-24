@@ -220,6 +220,13 @@ void main() {
       );
     });
 
+    test('a future day keeps its own weekday label, not Today', () {
+      expect(
+        dayHeaderLabel(DateTime(2026, 12, 26, 9), now: now),
+        'Saturday, Dec 26',
+      );
+    });
+
     test('just after midnight is still yesterday', () {
       expect(
         dayHeaderLabel(DateTime(2026, 12, 24, 0, 30), now: now),
