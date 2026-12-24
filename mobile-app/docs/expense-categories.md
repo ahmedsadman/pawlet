@@ -9,15 +9,24 @@ The bottom bar is Home (formerly Finance), Stats, Messages, Settings.
 
 ## Categories
 
-- Six defaults ship with every install; they can be renamed, recolored and deleted like any other.
+- Six defaults ship with every install; they can be renamed, recolored, re-iconed and deleted like
+  any other.
+- Every category has a name, a colour and an icon. The icon catalogue (64 icons, grouped for the
+  picker) lives in `lib/theme/category_icons.dart`; a category with no chosen or an unrecognised
+  icon shows the fallback icon. Icons appear on the category grid, transaction rows, the spending
+  donut and its list, and pairing cards.
 - Manage them in Settings → Expense Categories (`lib/ui/settings/expense_categories_page.dart`):
-  add, rename, recolor (theme colors or a full picker with a hex field) and delete. Deleting
+  add, rename, recolor (theme colors or a full picker with a hex field), pick an icon and delete.
+  Deleting
   unlinks the category from its transactions, which become uncategorized.
-- Storage and rules live in `lib/data/categories_repository.dart`; the seed colors and the
-  accent pool are in `lib/theme/category_palette.dart`.
-- Long-press a transaction on Home to open the edit sheet. A scrolling chip row sets the category
-  (tap the selected chip to clear it; "+ New" creates one on the spot). The sheet is in
-  `lib/ui/widgets/finance/transactions_section.dart`.
+- Storage and rules live in `lib/data/categories_repository.dart`; the seed colors and icons and
+  the accent pool are in `lib/theme/category_palette.dart`. The upgrade to schema 13 adds the icon
+  column and gives each default category (matched by name, ignoring case) its icon unless it
+  already has a non-fallback one.
+- Long-press a transaction on Home to open the edit sheet
+  (`lib/ui/widgets/finance/edit_transaction_sheet.dart`). Like the add sheet it has two steps:
+  amount and type first, then, for rows that can carry a category, a category grid (tap the
+  selected cell to clear it; "+ New" creates one on the spot).
 - A row can carry a category only if it is an expense, or a manual entry with no bank marked as a
   transfer. Anything that stops being categorizable loses its category in the same write:
   changing it to income, changing an SMS row to transfer, automatic pairing and an accepted
@@ -40,11 +49,11 @@ The + button on Home opens a two-step sheet (`lib/ui/widgets/finance/transaction
 No bank is needed.
 
 1. Income or Expense, amount, optional note, date. Income saves right here.
-2. For expenses: pick a category, and optionally switch on **Mark as transfer**, which keeps the
+2. For expenses: pick a category from the grid, and optionally switch on **Mark as transfer**, which keeps the
    entry out of income and expense totals. Use it for spending cash that an ATM withdrawal
    already counted. The switch remembers its last position.
 
-Manual entries show a pencil icon on Home. Their title is the note, else the category name, else
+Rows on Home lead with the category icon, or a source icon when uncategorized; manual entries use a pencil. Their title is the note, else the category name, else
 "Manual entry". They are never auto-paired as transfers.
 
 ## Reminder and popup
@@ -69,9 +78,10 @@ Categories and each transaction's category and note are backed up; see
 
 | Constant | Value | Source |
 |---|---|---|
-| Schema version | 12 | `lib/data/database.dart` |
+| Schema version | 13 | `lib/data/database.dart` |
 | Popup flag | `app_meta` key `feature_popup_pending` | `lib/data/database.dart` |
-| Default categories | Grocery, Bills & Fees, Transportation, Entertainment, Health, Donation | `lib/theme/category_palette.dart` |
+| Default categories (icon key) | Grocery (`shopping_cart`), Bills & Fees (`receipt_long`), Transportation (`directions_car`), Entertainment (`movie`), Health (`local_hospital`), Donation (`volunteer_activism`) | `lib/theme/category_palette.dart` |
+| Fallback icon key | `category` | `lib/theme/category_palette.dart` |
 | Category name max length | 24 | `lib/data/categories_repository.dart` |
 | Note max length | 100 | `lib/models/finance/transaction.dart` |
 | Reminder date window for new rows | 3 days before the last visit | `lib/data/finance_repository.dart` |

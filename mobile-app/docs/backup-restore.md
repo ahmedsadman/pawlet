@@ -69,7 +69,9 @@ Included:
   backups from before this table existed restore fine). See [Pairing Review](pairing-review.md).
 - The `categories` table (expense categories). Exported always; on restore it is replaced only when
   the backup contains it. An older backup without it leaves the current categories untouched
-  (deliberately not wiped, otherwise the user would end up with none). See
+  (deliberately not wiped, otherwise the user would end up with none). A backup whose category rows
+  lack the `icon` column restores them with the fallback icon, then the default categories (by
+  name, ignoring case) get their icons back. See
   [Expense categories](expense-categories.md).
 - User settings (the Home and Stats view preferences, including the Stats range and the manual-transfer switch).
 
@@ -239,6 +241,7 @@ plus user-entered manual transactions (which have no backing SMS).
 | `color` | INTEGER | required; ARGB |
 | `sort_order` | INTEGER | required |
 | `created_at` | INTEGER | required, epoch ms |
+| `icon` | TEXT | icon key, default `category`. Optional on restore (older backups omit it) |
 
 **`pairing_rejections`** — optional; user's "No" answers in pairing review. See
 [Pairing Review](pairing-review.md).
