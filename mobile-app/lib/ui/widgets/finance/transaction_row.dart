@@ -32,16 +32,6 @@ class TransactionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final categorized = tx.categoryName != null;
-    Widget metaIcon(IconData icon, String label) => Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: Icon(
-        icon,
-        size: 13,
-        color: theme.colorScheme.outline,
-        semanticLabel: label,
-      ),
-    );
     return Column(
       children: [
         InkWell(
@@ -68,15 +58,13 @@ class TransactionRow extends StatelessWidget {
                       Row(
                         key: const ValueKey('tx-meta'),
                         children: [
-                          if (categorized && tx.isManual)
-                            metaIcon(Icons.edit_outlined, 'Manual entry'),
-                          if (categorized && tx.isCreditCard)
-                            metaIcon(Icons.credit_card_outlined, 'Credit card'),
-                          if (tx.billId != null)
-                            metaIcon(
-                              Icons.receipt_long_outlined,
-                              'Linked to a bill',
-                            ),
+                          // The leading slot already shows the source when
+                          // the row is uncategorized.
+                          if (tx.isCategorized && tx.isManual)
+                            const _MetaIcon(_manual),
+                          if (tx.isCategorized && tx.isCreditCard)
+                            const _MetaIcon(_card),
+                          if (tx.billId != null) const _MetaIcon(_bill),
                           Flexible(
                             child: Text(
                               dateTimeLabel(tx.date),
@@ -150,13 +138,11 @@ class _Leading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final badgeIcon = tx.pairedWithId != null
-        ? Icons.link
-        : tx.type == TxType.transfer
-        ? Icons.sync_alt
-        : null;
-    final Widget base = tx.categoryName != null
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final source = _source(tx);
+    final badge = _badge(tx);
+    final Widget base = tx.isCategorized
         ? CategoryAvatar(
             iconKey: tx.categoryIcon,
             color: Color(tx.categoryArgb ?? scheme.outline.toARGB32()),
@@ -170,30 +156,10 @@ class _Leading extends StatelessWidget {
               shape: BoxShape.circle,
               color: scheme.surfaceContainerHighest,
             ),
-            child: Icon(
-              tx.isCreditCard
-                  ? Icons.credit_card_outlined
-                  : tx.isManual
-                  ? Icons.edit_outlined
-                  : Icons.account_balance_outlined,
-              size: 20,
-              color: scheme.outline,
-            ),
+            child: Icon(source.icon, size: 20, color: scheme.outline),
           );
-    final badgeLabel = tx.pairedWithId != null
-        ? 'paired'
-        : tx.type == TxType.transfer
-        ? 'transfer'
-        : null;
-    final label = [
-      tx.categoryName ??
-          (tx.isCreditCard
-              ? 'Credit card'
-              : tx.isManual
-              ? 'Manual entry'
-              : 'Bank'),
-      ?badgeLabel,
-    ].join(', ');
+    final name = tx.categoryName ?? source.label;
+    final label = badge == null ? name : '$name, ${badge.label}';
     return Semantics(
       label: label,
       excludeSemantics: true,
@@ -205,7 +171,7 @@ class _Leading extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             base,
-            if (badgeIcon != null)
+            if (badge != null)
               Positioned(
                 right: -4,
                 bottom: -4,
@@ -216,9 +182,9 @@ class _Leading extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Theme.of(context).scaffoldBackgroundColor,
+                    color: theme.scaffoldBackgroundColor,
                   ),
-                  child: Icon(badgeIcon, size: 12, color: scheme.outline),
+                  child: Icon(badge.icon, size: 12, color: scheme.outline),
                 ),
               ),
           ],
@@ -226,4 +192,46 @@ class _Leading extends StatelessWidget {
       ),
     );
   }
+}
+
+typedef _Glyph = ({IconData icon, String label});
+
+const _Glyph _manual = (icon: Icons.edit_outlined, label: 'Manual entry');
+const _Glyph _card = (icon: Icons.credit_card_outlined, label: 'Credit card');
+const _Glyph _bank = (icon: Icons.account_balance_outlined, label: 'Bank');
+const _Glyph _bill = (
+  icon: Icons.receipt_long_outlined,
+  label: 'Linked to a bill',
+);
+
+/// Where an uncategorized row came from, in precedence order.
+_Glyph _source(TransactionItem tx) => tx.isCreditCard
+    ? _card
+    : tx.isManual
+    ? _manual
+    : _bank;
+
+/// The corner badge: paired beats transfer; null for neither.
+_Glyph? _badge(TransactionItem tx) => tx.pairedWithId != null
+    ? (icon: Icons.link, label: 'paired')
+    : tx.type == TxType.transfer
+    ? (icon: Icons.sync_alt, label: 'transfer')
+    : null;
+
+/// A small muted line-two icon, announced by [glyph]'s label.
+class _MetaIcon extends StatelessWidget {
+  const _MetaIcon(this.glyph);
+
+  final _Glyph glyph;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 6),
+    child: Icon(
+      glyph.icon,
+      size: 13,
+      color: Theme.of(context).colorScheme.outline,
+      semanticLabel: glyph.label,
+    ),
+  );
 }

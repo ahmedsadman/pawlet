@@ -101,6 +101,9 @@ class TransactionItem {
 
   bool get isCreditCard => bankAccountType == 'credit';
 
+  /// Whether the row has an expense category.
+  bool get isCategorized => categoryName != null;
+
   /// Whether there is any SMS text to reveal for this row (its own message or
   /// its paired counterpart's).
   bool get hasSmsText => message != null || pairedMessage != null;
