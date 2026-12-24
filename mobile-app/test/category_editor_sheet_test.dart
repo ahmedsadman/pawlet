@@ -13,6 +13,16 @@ import 'package:pawlet/ui/widgets/categories/category_avatar.dart';
 import 'package:pawlet/ui/widgets/categories/category_editor_sheet.dart';
 import 'package:pawlet/ui/widgets/categories/color_picker_dialog.dart';
 
+/// Asserts the picker cell for [key] reports itself selected.
+void _expectIconSelected(WidgetTester tester, String key) {
+  final handle = tester.ensureSemantics();
+  expect(
+    tester.getSemantics(find.byKey(ValueKey('icon-$key'))),
+    isSemantics(isSelected: true),
+  );
+  handle.dispose();
+}
+
 class _FakeRepo implements CategoriesRepository {
   _FakeRepo({
     this.duplicate = false,
@@ -141,10 +151,7 @@ void main() {
     final repo = _FakeRepo();
     await tester.pumpWidget(_host(repo, (_) {}));
     await _open(tester);
-    expect(
-      find.byKey(const ValueKey('icon-selected-category')),
-      findsOneWidget,
-    );
+    _expectIconSelected(tester, 'category');
     await tester.enterText(find.byType(TextField), 'Pets');
     await _tapSave(tester);
     await tester.pumpAndSettle();
@@ -186,10 +193,7 @@ void main() {
     );
     await tester.pumpWidget(_host(repo, (_) {}, existing: existing));
     await _open(tester);
-    expect(
-      find.byKey(const ValueKey('icon-selected-beach_access')),
-      findsOneWidget,
-    );
+    _expectIconSelected(tester, 'beach_access');
     await _tapSave(tester);
     await tester.pumpAndSettle();
     expect(repo.updatedIcons, ['beach_access']);
@@ -202,9 +206,7 @@ void main() {
     for (final (title, keys) in kCategoryIconGroups) {
       expect(find.text(title.toUpperCase()), findsOneWidget, reason: title);
       for (final k in keys) {
-        count +=
-            find.byKey(ValueKey('icon-$k')).evaluate().length +
-            find.byKey(ValueKey('icon-selected-$k')).evaluate().length;
+        count += find.byKey(ValueKey('icon-$k')).evaluate().length;
       }
     }
     expect(kCategoryIconGroups.length, 10);

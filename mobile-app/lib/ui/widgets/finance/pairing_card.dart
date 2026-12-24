@@ -218,7 +218,10 @@ class _LegRow extends StatelessWidget {
                       CategoryAvatar(
                         size: 20,
                         iconKey: leg.categoryIcon,
-                        color: Color(leg.categoryArgb ?? 0xFF9399B2),
+                        color: Color(
+                          leg.categoryArgb ??
+                              theme.colorScheme.outline.toARGB32(),
+                        ),
                       ),
                       const SizedBox(width: 6),
                       Flexible(

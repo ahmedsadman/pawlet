@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../../../theme/category_icons.dart';
+import 'category_avatar.dart';
 
 const int _kIconsPerRow = 7;
 const double _kIconCell = 36;
@@ -102,7 +103,7 @@ class _IconCell extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          key: ValueKey(selected ? 'icon-selected-$iconKey' : 'icon-$iconKey'),
+          key: ValueKey('icon-$iconKey'),
           width: _kIconCell,
           height: _kIconCell,
           decoration: BoxDecoration(
@@ -111,7 +112,7 @@ class _IconCell extends StatelessWidget {
           ),
           child: Icon(
             categoryIcon(iconKey),
-            size: 20,
+            size: _kIconCell * kCategoryIconRatio,
             color: selected ? scheme.surface : scheme.onSurface,
           ),
         ),
