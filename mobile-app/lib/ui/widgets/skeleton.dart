@@ -87,12 +87,12 @@ class _TransactionRowSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Mirrors TransactionRow: 10px vertical padding, a 38px leading circle, a
+    // Mirrors TransactionRow: 8px horizontal and 10px vertical padding, a 38px leading circle, a
     // two-line body (title + meta/time) and a trailing amount, then a divider.
     return Column(
       children: const [
         Padding(
-          padding: EdgeInsets.symmetric(vertical: 10),
+          padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

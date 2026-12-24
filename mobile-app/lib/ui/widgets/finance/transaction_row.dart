@@ -37,8 +37,11 @@ class TransactionRow extends StatelessWidget {
         InkWell(
           onTap: onTap,
           onLongPress: onLongPress,
+          borderRadius: BorderRadius.circular(12),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            // Horizontal room so the press highlight doesn't hug the leading
+            // icon and the amount.
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
