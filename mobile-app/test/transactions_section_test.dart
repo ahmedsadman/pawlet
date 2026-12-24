@@ -22,6 +22,7 @@ import 'package:pawlet/ui/widgets/finance/finance_badge.dart';
 import 'package:pawlet/ui/widgets/finance/transactions_section.dart';
 import 'package:pawlet/ui/widgets/skeleton.dart';
 import 'package:pawlet/utils/date_range.dart';
+import 'package:pawlet/theme/category_palette.dart';
 
 import 'support/balance_test_overrides.dart';
 
@@ -114,7 +115,11 @@ class _FakeCategoriesRepo implements CategoriesRepository {
   Future<int> suggestColor() async => 0xFFA6DA95;
 
   @override
-  Future<Category> insert({required String name, required int argb}) async {
+  Future<Category> insert({
+    required String name,
+    required int argb,
+    String iconKey = kFallbackCategoryIcon,
+  }) async {
     final c = Category(id: 99, name: name, argb: argb, sortOrder: 9);
     store.add(c);
     return c;

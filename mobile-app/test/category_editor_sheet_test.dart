@@ -31,7 +31,11 @@ class _FakeRepo implements CategoriesRepository {
   }
 
   @override
-  Future<Category> insert({required String name, required int argb}) async {
+  Future<Category> insert({
+    required String name,
+    required int argb,
+    String iconKey = kFallbackCategoryIcon,
+  }) async {
     if (duplicate) throw const DuplicateCategoryNameException();
     if (fail) throw StateError('db');
     inserted.add((name, argb));
@@ -39,7 +43,12 @@ class _FakeRepo implements CategoriesRepository {
   }
 
   @override
-  Future<void> update(int id, {required String name, required int argb}) async {
+  Future<void> update(
+    int id, {
+    required String name,
+    required int argb,
+    required String iconKey,
+  }) async {
     updated.add((id, name, argb));
   }
 

@@ -44,7 +44,8 @@ class PairingSuggester {
              t.normalized_currency, t.type, t.date,
              b.name AS bank_name, b.account_type, b.card_digits,
              s.sender AS message_sender, s.content AS message_content,
-             c.name AS category_name, c.color AS category_color
+             c.name AS category_name, c.color AS category_color,
+             c.icon AS category_icon
       FROM ${AppDatabase.transactionsTable} t
       JOIN ${AppDatabase.banksTable} b ON b.id = t.bank_id
       LEFT JOIN ${AppDatabase.smsTable} s ON s.id = t.message_id
@@ -170,6 +171,7 @@ class PairingSuggester {
     date: DateTime.fromMillisecondsSinceEpoch(r['date'] as int),
     categoryName: r['category_name'] as String?,
     categoryArgb: r['category_color'] as int?,
+    categoryIcon: r['category_icon'] as String?,
     message: r['message_content'] == null
         ? null
         : SmsText(

@@ -60,7 +60,7 @@ class FinanceRepository {
              ps.content AS paired_message_content,
              t.bill_id,
              t.category_id, c.name AS category_name,
-             c.color AS category_color, t.note
+             c.color AS category_color, c.icon AS category_icon, t.note
       FROM ${AppDatabase.transactionsTable} t
       LEFT JOIN ${AppDatabase.smsTable} s ON s.id = t.message_id
       LEFT JOIN ${AppDatabase.banksTable} b ON b.id = t.bank_id
@@ -99,16 +99,20 @@ class FinanceRepository {
       args.add(range.to!.millisecondsSinceEpoch);
     }
     final rows = await _db.rawQuery('''
-      SELECT t.category_id, c.name, c.color, t.normalized_amount
+      SELECT t.category_id, c.name, c.color, c.icon, t.normalized_amount
       FROM ${AppDatabase.transactionsTable} t
       JOIN ${AppDatabase.categoriesTable} c ON c.id = t.category_id
       WHERE ${where.join(' AND ')}
     ''', args);
     final sums = <int, Decimal>{};
-    final meta = <int, ({String name, int argb})>{};
+    final meta = <int, ({String name, int argb, String icon})>{};
     for (final row in rows) {
       final id = row['category_id'] as int;
-      meta[id] = (name: row['name'] as String, argb: row['color'] as int);
+      meta[id] = (
+        name: row['name'] as String,
+        argb: row['color'] as int,
+        icon: row['icon'] as String,
+      );
       sums[id] =
           (sums[id] ?? Decimal.zero) +
           Decimal.parse(row['normalized_amount'] as String);
@@ -120,6 +124,7 @@ class FinanceRepository {
               categoryId: e.key,
               name: meta[e.key]!.name,
               argb: meta[e.key]!.argb,
+              iconKey: meta[e.key]!.icon,
               amount: e.value,
             ),
         ]..sort((a, b) {
@@ -659,6 +664,7 @@ class FinanceRepository {
     categoryId: row['category_id'] as int?,
     categoryName: row['category_name'] as String?,
     categoryArgb: row['category_color'] as int?,
+    categoryIcon: row['category_icon'] as String?,
     note: row['note'] as String?,
     message: _smsText(row['message_sender'], row['message_content']),
     pairedMessage: _smsText(

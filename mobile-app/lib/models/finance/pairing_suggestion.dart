@@ -28,6 +28,7 @@ class PairingLeg {
     this.message,
     this.categoryName,
     this.categoryArgb,
+    this.categoryIcon,
   });
 
   final int id;
@@ -57,6 +58,9 @@ class PairingLeg {
 
   /// The category color as an ARGB int.
   final int? categoryArgb;
+
+  /// The category's icon key.
+  final String? categoryIcon;
 
   bool get isCredit => accountType == 'credit';
 
