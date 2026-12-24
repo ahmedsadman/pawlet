@@ -50,7 +50,8 @@ class SpendingDonut extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final empty = data.isEmpty || _total <= 0;
+    final total = _total;
+    final empty = data.isEmpty || total <= 0;
     final hasSelection = !empty && data.any((c) => c.categoryId == selectedId);
 
     final sections = empty
@@ -62,7 +63,7 @@ class SpendingDonut extends StatelessWidget {
               showTitle: false,
             ),
           ]
-        : [for (final c in data) _section(c, hasSelection)];
+        : [for (final c in data) _section(c, hasSelection, total)];
 
     return SizedBox(
       height: _size,
@@ -97,17 +98,24 @@ class SpendingDonut extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: _centerInset),
-            child: _center(context, empty),
+            child: KeyedSubtree(
+              key: _centerKey,
+              child: _center(context, empty, total),
+            ),
           ),
         ],
       ),
     );
   }
 
-  PieChartSectionData _section(CategorySpend c, bool hasSelection) {
+  PieChartSectionData _section(
+    CategorySpend c,
+    bool hasSelection,
+    double total,
+  ) {
     final radius = c.categoryId == selectedId ? _ringSelected : _ring;
     final color = _sliceColor(c, hasSelection);
-    final badge = c.amount.toDouble() / _total >= _badgeMinShare;
+    final badge = c.amount.toDouble() / total >= _badgeMinShare;
     return PieChartSectionData(
       value: c.amount.toDouble(),
       color: color,
@@ -130,12 +138,11 @@ class SpendingDonut extends StatelessWidget {
         : color;
   }
 
-  Widget _center(BuildContext context, bool empty) {
+  Widget _center(BuildContext context, bool empty, double total) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     if (empty) {
       return Column(
-        key: _centerKey,
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
@@ -156,13 +163,12 @@ class SpendingDonut extends StatelessWidget {
     final selected = data.where((c) => c.categoryId == selectedId).firstOrNull;
     if (selected == null) {
       return Column(
-        key: _centerKey,
         mainAxisSize: MainAxisSize.min,
         children: [
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
-              formatMoney(_total, currency),
+              formatMoney(total, currency),
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
@@ -178,7 +184,6 @@ class SpendingDonut extends StatelessWidget {
     }
     final amount = selected.amount.toDouble();
     return Column(
-      key: _centerKey,
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
@@ -200,7 +205,7 @@ class SpendingDonut extends StatelessWidget {
           ),
         ),
         Text(
-          '${(amount / _total * 100).toStringAsFixed(1)}%',
+          '${(amount / total * 100).toStringAsFixed(1)}%',
           style: theme.textTheme.bodySmall?.copyWith(color: muted),
         ),
       ],
