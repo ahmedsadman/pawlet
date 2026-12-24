@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../theme/category_icons.dart';
 
+/// Icon size as a fraction of a round category icon's diameter.
+const double kCategoryIconRatio = 0.52;
+
 /// A round category icon: tinted when idle, solid with a ring when [selected].
 class CategoryAvatar extends StatelessWidget {
   const CategoryAvatar({
@@ -31,7 +34,7 @@ class CategoryAvatar extends StatelessWidget {
       ),
       child: Icon(
         categoryIcon(iconKey),
-        size: size * 0.52,
+        size: size * kCategoryIconRatio,
         color: selected ? surface : color,
       ),
     );

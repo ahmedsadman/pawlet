@@ -45,9 +45,7 @@ void main() {
     final handle = tester.ensureSemantics();
     await _pump(tester, 300);
     expect(
-      tester.getSemantics(
-        find.byKey(const ValueKey('icon-selected-restaurant')),
-      ),
+      tester.getSemantics(find.byKey(const ValueKey('icon-restaurant'))),
       matchesSemantics(
         label: 'restaurant',
         isButton: true,

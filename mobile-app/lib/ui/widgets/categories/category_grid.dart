@@ -58,7 +58,7 @@ class CategoryGrid extends StatelessWidget {
               ),
               child: Icon(
                 Icons.add,
-                size: _avatarSize * 0.52,
+                size: _avatarSize * kCategoryIconRatio,
                 color: scheme.onSurfaceVariant,
               ),
             ),

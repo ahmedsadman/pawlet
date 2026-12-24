@@ -128,6 +128,8 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
   Widget build(BuildContext context) {
     final argb = _argb;
     final isPoolColor = argb != null && kCategoryAccentPool.contains(argb);
+    // Until the suggested colour arrives, preview with the pool's first.
+    final previewColor = Color(argb ?? kCategoryAccentPool.first);
     return SafeArea(
       bottom: false,
       child: KeyboardInset(
@@ -152,7 +154,7 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
                         children: [
                           CategoryAvatar(
                             iconKey: _iconKey,
-                            color: Color(argb ?? kCategoryAccentPool.first),
+                            color: previewColor,
                             size: 56,
                           ),
                           const SizedBox(height: 4),
@@ -210,7 +212,7 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
                       ),
                       child: CategoryIconPicker(
                         selected: _iconKey,
-                        color: Color(argb ?? kCategoryAccentPool.first),
+                        color: previewColor,
                         onSelected: (k) => setState(() => _iconKey = k),
                       ),
                     ),
