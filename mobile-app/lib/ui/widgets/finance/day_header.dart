@@ -25,6 +25,8 @@ class DayHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final outline = theme.colorScheme.outline;
     final value = double.tryParse(net ?? '');
+    final spent = value != null && value < 0;
+    final amount = value == null ? '' : formatNumber(value.abs());
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 16, 8, 2),
       child: Row(
@@ -40,23 +42,21 @@ class DayHeader extends StatelessWidget {
           ),
           if (value != null)
             Semantics(
-              label:
-                  'Net ${value < 0 ? 'spent' : 'earned'} '
-                  '${formatNumber(value.abs())} $currency',
+              label: 'Net ${spent ? 'spent' : 'earned'} $amount $currency',
               excludeSemantics: true,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    value < 0 ? Icons.south_east : Icons.north_east,
+                    spent ? Icons.south_east : Icons.north_east,
                     size: 13,
-                    color: (value < 0 ? AppTheme.expense : AppTheme.income)
+                    color: (spent ? AppTheme.expense : AppTheme.income)
                         .withValues(alpha: 0.6),
                   ),
                   const SizedBox(width: 3),
                   Text.rich(
                     TextSpan(
-                      text: formatNumber(value.abs()),
+                      text: amount,
                       children: [
                         TextSpan(
                           text: ' $currency',
