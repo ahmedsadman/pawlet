@@ -1058,6 +1058,8 @@ void main() {
     return db;
   }
 
+  // Note: onUpgrade is cumulative, so upgrades here also run later steps and
+  // assert the final (v14) result.
   group('expense categories migration (v11 -> v12)', () {
     test('fresh schema seeds eight defaults in order', () async {
       final db = await openTestDb();
@@ -1217,6 +1219,7 @@ void main() {
     return db;
   }
 
+  // Note: upgrades here also run the v14 step, so assertions are cumulative.
   group('category icons migration (v12 -> v13)', () {
     final defaultIcons = v13Defaults.map((c) => c.$3).toList();
 
@@ -1406,6 +1409,28 @@ void main() {
       expect(r.single['color'], 4242);
       expect(got.where((c) => c['name'] == 'Shopping'), hasLength(1));
       expect(got, hasLength(8));
+      await db.close();
+    });
+
+    test('leaves a deliberately chosen fallback icon alone but fills a '
+        "user's own restaurants", () async {
+      final db = await openV13();
+      await db.update('categories', {
+        'icon': 'category',
+      }, where: "name = 'Grocery'");
+      await db.insert('categories', {
+        'name': 'restaurants',
+        'color': 1,
+        'sort_order': 6,
+        'created_at': 5,
+        'icon': 'category',
+      });
+
+      await AppDatabase.onUpgrade(db, 13, 14);
+
+      final got = {for (final r in await rows(db)) r['name']: r['icon']};
+      expect(got['Grocery'], 'category');
+      expect(got['restaurants'], 'restaurant');
       await db.close();
     });
 
