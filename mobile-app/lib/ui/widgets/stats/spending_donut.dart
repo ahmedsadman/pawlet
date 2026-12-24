@@ -24,7 +24,7 @@ class SpendingDonut extends StatelessWidget {
 
   static const double _ring = 16;
   static const double _ringSelected = 24;
-  static const double _size = 220;
+  static const double _size = 260;
   static const double _dimAlpha = 0.3;
 
   /// Slices below this share get no icon badge; it would not fit.
@@ -32,11 +32,18 @@ class SpendingDonut extends StatelessWidget {
   static const double _badgeIcon = 18;
 
   /// Hole radius: leaves room outside the thickest ring for the badges.
-  static const double _centerSpace = _size / 2 - _ringSelected - 16;
+  static const double _centerSpace = _size / 2 - _ringSelected - 20;
 
-  /// Distance from the centre to a badge's middle, just past the selected
-  /// ring and still inside the widget bounds.
-  static const double _badgeRadius = _centerSpace + _ringSelected + 6;
+  /// Distance from the centre to a badge's middle: 2px clear of the selected
+  /// ring, with the badge's outer edge flush with the widget bounds.
+  static const double _badgeRadius =
+      _centerSpace + _ringSelected + 2 + _badgeIcon / 2;
+
+  /// Horizontal inset of the centre text, so its box (and its corners) stays
+  /// inside the hole.
+  static const double _centerInset = 55;
+
+  static const _centerKey = ValueKey('donut-center');
 
   double get _total => data.fold(0.0, (s, c) => s + c.amount.toDouble());
 
@@ -64,6 +71,9 @@ class SpendingDonut extends StatelessWidget {
         alignment: Alignment.center,
         children: [
           PieChart(
+            // fl_chart's implicit animation throws when the section count
+            // grows while badges are set; rebuild the chart instead.
+            key: ValueKey(sections.length),
             PieChartData(
               sections: sections,
               centerSpaceRadius: _centerSpace,
@@ -86,7 +96,7 @@ class SpendingDonut extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 40),
+            padding: const EdgeInsets.symmetric(horizontal: _centerInset),
             child: _center(context, empty),
           ),
         ],
@@ -125,6 +135,7 @@ class SpendingDonut extends StatelessWidget {
     final muted = theme.colorScheme.onSurfaceVariant;
     if (empty) {
       return Column(
+        key: _centerKey,
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
@@ -145,6 +156,7 @@ class SpendingDonut extends StatelessWidget {
     final selected = data.where((c) => c.categoryId == selectedId).firstOrNull;
     if (selected == null) {
       return Column(
+        key: _centerKey,
         mainAxisSize: MainAxisSize.min,
         children: [
           FittedBox(
@@ -166,6 +178,7 @@ class SpendingDonut extends StatelessWidget {
     }
     final amount = selected.amount.toDouble();
     return Column(
+      key: _centerKey,
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
