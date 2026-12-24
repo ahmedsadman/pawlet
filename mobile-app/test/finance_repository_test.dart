@@ -206,6 +206,17 @@ void main() {
       await db.close();
     });
 
+    test('amount sorts carry no day nets (the list is not grouped)', () async {
+      final db = await openTestDb();
+      await seed(db);
+      final page = (await FinanceRepository(
+        db,
+      ).transactions(const TxQuery(sortBy: 'amount'))).data;
+      expect(page.dayNets, isEmpty);
+      expect(page.totals.income, isNot('0'));
+      await db.close();
+    });
+
     test('leaves out days with a zero net', () async {
       final db = await openTestDb();
       await seed(db);
