@@ -146,8 +146,8 @@ void main() {
     final donut = find.byType(PieChart);
     final c = tester.getCenter(donut);
     // Food (75%) spans 270 degrees clockwise from the top; its midpoint is
-    // 135 degrees, on the ring at radius ~78.
-    final p = c + const Offset(55, 55);
+    // 135 degrees, on the ring at radius ~94.
+    final p = c + const Offset(66, 66);
 
     await tester.tapAt(p);
     await tester.pump();
