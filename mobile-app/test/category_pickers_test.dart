@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/models/finance/category.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
+import 'package:pawlet/ui/widgets/categories/category_avatar.dart';
 import 'package:pawlet/ui/widgets/categories/category_chip_row.dart';
 import 'package:pawlet/ui/widgets/categories/category_grid.dart';
 
@@ -14,6 +15,12 @@ Widget _wrap(Widget child) => MaterialApp(
   theme: AppTheme.theme,
   home: Scaffold(body: child),
 );
+
+Iterable<CategoryAvatar> _avatars(WidgetTester tester) =>
+    tester.widgetList<CategoryAvatar>(find.byType(CategoryAvatar));
+
+FontWeight? _weight(WidgetTester tester, String text) =>
+    tester.widget<Text>(find.text(text)).style?.fontWeight;
 
 void main() {
   testWidgets(
@@ -215,6 +222,23 @@ void main() {
     expect(await tapSelected(allow: false), 2);
   });
 
+  testWidgets('grid marks only the selected category', (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        CategoryGrid(
+          categories: _cats(3),
+          selectedId: 2,
+          onSelected: (_) {},
+          onAddNew: () {},
+        ),
+      ),
+    );
+    expect(_avatars(tester).map((a) => a.selected), [false, true, false]);
+    expect(_weight(tester, 'Cat 2'), FontWeight.w700);
+    expect(_weight(tester, 'Cat 1'), isNot(FontWeight.w700));
+    expect(_weight(tester, 'Cat 3'), isNot(FontWeight.w700));
+  });
+
   testWidgets('grid calls onSelected', (tester) async {
     int? picked;
     await tester.pumpWidget(
@@ -327,6 +351,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(_avatars(tester).where((a) => a.selected), isEmpty);
     expect(tester.takeException(), isNull);
   });
 
