@@ -44,7 +44,7 @@ class AppDatabase {
 
   /// Schema version. Every bump needs a matching [onUpgrade] branch and a
   /// parity test — see the guard in `test/database_test.dart`.
-  static const int version = 13;
+  static const int version = 14;
 
   static Future<Database> open() async {
     final path = p.join(await getDatabasesPath(), fileName);
@@ -197,6 +197,35 @@ class AppDatabase {
         'name': name,
         'color': argb,
         'sort_order': i,
+        'created_at': 0,
+        'icon': icon,
+      });
+    }
+  }
+
+  /// Inserts each of [names] (which must be in [kDefaultCategories]) at the
+  /// end of the user's order, unless a category of that name, ignoring case,
+  /// already exists.
+  static Future<void> _addMissingDefaults(
+    DatabaseExecutor db,
+    List<String> names,
+  ) async {
+    for (final name in names) {
+      final exists = await db.rawQuery(
+        'SELECT 1 FROM $categoriesTable WHERE name = ? COLLATE NOCASE',
+        [name],
+      );
+      if (exists.isNotEmpty) continue;
+      final (_, argb, icon) = kDefaultCategories.firstWhere(
+        (c) => c.$1 == name,
+      );
+      final max = await db.rawQuery(
+        'SELECT MAX(sort_order) AS m FROM $categoriesTable',
+      );
+      await db.insert(categoriesTable, {
+        'name': name,
+        'color': argb,
+        'sort_order': ((max.first['m'] as int?) ?? -1) + 1,
         'created_at': 0,
         'icon': icon,
       });
@@ -391,6 +420,13 @@ class AppDatabase {
         'ALTER TABLE $categoriesTable '
         "ADD COLUMN icon TEXT NOT NULL DEFAULT '$kFallbackCategoryIcon'",
       );
+      await backfillDefaultCategoryIcons(db);
+    }
+
+    // Runs for every older version: devices below 12 already got all the
+    // defaults from the create step, and the name check skips them.
+    if (oldVersion < 14) {
+      await _addMissingDefaults(db, const ['Restaurants', 'Shopping']);
       await backfillDefaultCategoryIcons(db);
     }
   }

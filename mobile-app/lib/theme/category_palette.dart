@@ -5,6 +5,8 @@
 /// `category_icons.dart`.
 const List<(String name, int argb, String icon)> kDefaultCategories = [
   ('Grocery', 0xFFA6DA95, 'shopping_cart'),
+  ('Restaurants', 0xFFF0C6C6, 'restaurant'),
+  ('Shopping', 0xFFEED49F, 'shopping_bag'),
   ('Bills & Fees', 0xFFF5A97F, 'receipt_long'),
   ('Transportation', 0xFF8AADF4, 'directions_car'),
   ('Entertainment', 0xFFC6A0F6, 'movie'),
