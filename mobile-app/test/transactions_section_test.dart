@@ -15,7 +15,8 @@ import 'package:pawlet/models/finance/transactions_page.dart';
 import 'package:pawlet/state/finance_providers.dart';
 import 'package:pawlet/state/providers.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
-import 'package:pawlet/ui/widgets/categories/category_chip_row.dart';
+import 'package:pawlet/ui/widgets/categories/category_avatar.dart';
+import 'package:pawlet/ui/widgets/categories/category_grid.dart';
 import 'package:pawlet/ui/widgets/expand_reveal.dart';
 import 'package:pawlet/ui/widgets/finance/effective_range_text.dart';
 import 'package:pawlet/ui/widgets/finance/finance_badge.dart';
@@ -134,6 +135,24 @@ Finder _segment(String label) => find.descendant(
   matching: find.text(label),
 );
 
+TransactionItem categorized() => TransactionItem(
+  id: 1,
+  messageId: 101,
+  sender: 'ACME',
+  normalizedAmount: '30.00',
+  normalizedCurrency: 'BDT',
+  type: TxType.expense,
+  date: DateTime(2026, 1, 1),
+  categoryId: 5,
+  categoryName: 'Food',
+  categoryArgb: 0xFFE64A19,
+);
+
+Future<void> _toStep2(WidgetTester tester) async {
+  await tester.tap(find.widgetWithText(FilledButton, 'Select Category →'));
+  await tester.pumpAndSettle();
+}
+
 const _food = Category(id: 5, name: 'Food', argb: 0xFFE64A19, sortOrder: 0);
 const _fun = Category(id: 6, name: 'Fun', argb: 0xFF1976D2, sortOrder: 1);
 
@@ -210,17 +229,27 @@ Future<void> _pumpOne(
 }
 
 void main() {
-  testWidgets('edit sheet shows category chips for an SMS expense and saves '
-      'the chosen category', (tester) async {
-    final repo = await _pumpEdit(tester, _tx(1, TxType.expense, '50.00'));
-    await tester.longPress(find.text('ACME-1'));
+  testWidgets('expense edit goes to step 2 with the current category '
+      'preselected and saves the pick', (tester) async {
+    final repo = await _pumpEdit(tester, categorized());
+    await tester.longPress(find.text('ACME'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Expense category'), findsOneWidget);
-    expect(find.byType(CategoryChipRow), findsOneWidget);
+    expect(find.byType(CategoryGrid), findsNothing);
+    await _toStep2(tester);
+    expect(find.byType(CategoryGrid), findsOneWidget);
+    expect(
+      tester.widget<CategoryGrid>(find.byType(CategoryGrid)).selectedId,
+      5,
+    );
+    expect(
+      find.text('Tap the selected category again to leave it uncategorized.'),
+      findsOneWidget,
+    );
+
     await tester.tap(
       find.descendant(
-        of: find.byType(CategoryChipRow),
+        of: find.byType(CategoryGrid),
         matching: find.text('Fun'),
       ),
     );
@@ -234,31 +263,104 @@ void main() {
     expect(repo.calls.single.categoryId, 6);
   });
 
-  testWidgets('chips hide when Income is selected and saving clears the '
-      'category', (tester) async {
-    final repo = await _pumpEdit(
-      tester,
-      TransactionItem(
-        id: 1,
-        messageId: 101,
-        sender: 'ACME',
-        normalizedAmount: '30.00',
-        normalizedCurrency: 'BDT',
-        type: TxType.expense,
-        date: DateTime(2026, 1, 1),
-        categoryId: 5,
-        categoryName: 'Food',
-        categoryArgb: 0xFFE64A19,
-      ),
-    );
+  testWidgets('step 2 title shows type, amount and date; Back returns to '
+      'step 1', (tester) async {
+    await _pumpEdit(tester, categorized());
     await tester.longPress(find.text('ACME'));
     await tester.pumpAndSettle();
-    expect(find.byType(CategoryChipRow), findsOneWidget);
+    await _toStep2(tester);
+    expect(find.textContaining('Expense · '), findsOneWidget);
+    expect(find.textContaining('30.00'), findsWidgets);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CategoryGrid), findsNothing);
+    expect(find.text('Edit transaction'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '30.00'), findsOneWidget);
+  });
+
+  testWidgets('step 1 shows the current category', (tester) async {
+    await _pumpEdit(tester, categorized());
+    await tester.longPress(find.text('ACME'));
+    await tester.pumpAndSettle();
+    expect(find.text('Currently: Food'), findsOneWidget);
+    expect(find.byType(CategoryAvatar), findsOneWidget);
+    expect(tester.widget<CategoryAvatar>(find.byType(CategoryAvatar)).size, 26);
+  });
+
+  testWidgets('step 1 shows no current category for an uncategorized row', (
+    tester,
+  ) async {
+    await _pumpEdit(tester, _tx(1, TxType.expense, '50.00'));
+    await tester.longPress(find.text('ACME-1'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Currently:'), findsNothing);
+  });
+
+  testWidgets('invalid amount blocks step 2', (tester) async {
+    await _pumpEdit(tester, categorized());
+    await tester.longPress(find.text('ACME'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '0');
+    await _toStep2(tester);
+    expect(find.text('Enter a valid amount'), findsOneWidget);
+    expect(find.byType(CategoryGrid), findsNothing);
+  });
+
+  testWidgets('tapping the selected category saves the row uncategorized', (
+    tester,
+  ) async {
+    final repo = await _pumpEdit(tester, categorized());
+    await tester.longPress(find.text('ACME'));
+    await tester.pumpAndSettle();
+    await _toStep2(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CategoryGrid),
+        matching: find.text('Food'),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.single.categoryId, isNull);
+  });
+
+  testWidgets('income shows Save on step 1 and clears the category', (
+    tester,
+  ) async {
+    final repo = await _pumpEdit(tester, categorized());
+    await tester.longPress(find.text('ACME'));
+    await tester.pumpAndSettle();
+    expect(find.text('Select Category →'), findsOneWidget);
 
     await tester.tap(_segment('Income'));
     await tester.pumpAndSettle();
-    expect(find.byType(CategoryChipRow), findsNothing);
+    expect(find.text('Select Category →'), findsNothing);
+    expect(find.textContaining('Currently:'), findsNothing);
 
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.single.type, TxType.income);
+    expect(repo.calls.single.categoryId, isNull);
+  });
+
+  testWidgets('back then Income drops the category', (tester) async {
+    final repo = await _pumpEdit(tester, _tx(1, TxType.expense, '50.00'));
+    await tester.longPress(find.text('ACME-1'));
+    await tester.pumpAndSettle();
+    await _toStep2(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CategoryGrid),
+        matching: find.text('Fun'),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await tester.tap(_segment('Income'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
     expect(repo.calls.single.type, TxType.income);
@@ -284,14 +386,15 @@ void main() {
     expect(tester.testTextInput.isVisible, isFalse);
   });
 
-  testWidgets('chips hide for Transfer on an SMS row, stay for a bank-less '
-      'manual transfer', (tester) async {
+  testWidgets('bank-linked transfer saves from step 1; bank-less transfer '
+      'goes to step 2', (tester) async {
     await _pumpEdit(tester, _tx(1, TxType.expense, '50.00'));
     await tester.longPress(find.text('ACME-1'));
     await tester.pumpAndSettle();
     await tester.tap(_segment('Transfer'));
     await tester.pumpAndSettle();
-    expect(find.byType(CategoryChipRow), findsNothing);
+    expect(find.text('Select Category →'), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Save'), findsOneWidget);
 
     await tester.tapAt(const Offset(5, 5)); // dismiss the sheet
     await tester.pumpAndSettle();
@@ -299,7 +402,9 @@ void main() {
     await _pumpEdit(tester, _manualTransfer());
     await tester.longPress(find.text('Cash to wallet'));
     await tester.pumpAndSettle();
-    expect(find.byType(CategoryChipRow), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Save'), findsNothing);
+    await _toStep2(tester);
+    expect(find.byType(CategoryGrid), findsOneWidget);
   });
 
   testWidgets('bank-less row shows its note read-only instead of Bank', (
@@ -368,6 +473,7 @@ void main() {
     await tester.longPress(find.text('ACME'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '31.00');
+    await _toStep2(tester);
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
     expect(repo.calls.single.categoryId, isNull);
@@ -389,24 +495,12 @@ void main() {
     );
   });
 
-  TransactionItem categorized() => TransactionItem(
-    id: 1,
-    messageId: 101,
-    sender: 'ACME',
-    normalizedAmount: '30.00',
-    normalizedCurrency: 'BDT',
-    type: TxType.expense,
-    date: DateTime(2026, 1, 1),
-    categoryId: 5,
-    categoryName: 'Food',
-    categoryArgb: 0xFFE64A19,
-  );
-
-  testWidgets('an amount-only edit preserves the category', (tester) async {
+  testWidgets('an amount-only edit keeps the category', (tester) async {
     final repo = await _pumpEdit(tester, categorized());
     await tester.longPress(find.text('ACME'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '31.00');
+    await _toStep2(tester);
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
     expect(repo.calls.single.amount, '31.00');
@@ -427,8 +521,13 @@ void main() {
     );
     await tester.longPress(find.text('ACME'));
     await tester.pumpAndSettle();
-    expect(find.byType(CategoryChipRow), findsNothing);
+    expect(find.textContaining('Currently:'), findsNothing);
     await tester.enterText(find.byType(TextField), '31.00');
+    // The loading spinner never settles, so pump a fixed duration.
+    await tester.tap(find.widgetWithText(FilledButton, 'Select Category →'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
     expect(repo.calls.single.categoryId, 5);
@@ -446,8 +545,9 @@ void main() {
     final repo = await _pumpEdit(tester, _tx(1, TxType.expense, '50.00'));
     await tester.longPress(find.text('ACME-1'));
     await tester.pumpAndSettle();
+    await _toStep2(tester);
 
-    await tester.tap(find.text('+ New'));
+    await tester.tap(find.text('New'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Travel');
     await tester.tap(find.widgetWithText(FilledButton, 'Save').last);
@@ -481,8 +581,9 @@ void main() {
     );
     await tester.longPress(find.text('ACME-1'));
     await tester.pumpAndSettle();
+    await _toStep2(tester);
 
-    await tester.tap(find.text('+ New'));
+    await tester.tap(find.text('New'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Travel');
     await tester.tap(find.widgetWithText(FilledButton, 'Save').last);
@@ -575,8 +676,8 @@ void main() {
     expect(find.text('Transfer'), findsWidgets);
     // Read-only bank shown.
     expect(find.textContaining('ACME-1'), findsWidgets);
-    // A Save action exists.
-    expect(find.widgetWithText(FilledButton, 'Save'), findsOneWidget);
+    // An SMS expense continues to the category step.
+    expect(find.text('Select Category →'), findsOneWidget);
   });
 
   testWidgets(

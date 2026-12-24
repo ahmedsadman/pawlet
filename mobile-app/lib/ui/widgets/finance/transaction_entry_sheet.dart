@@ -7,6 +7,7 @@ import '../../../state/finance_providers.dart';
 import '../../../state/providers.dart';
 import '../../../utils/currency_format.dart';
 import '../../../utils/time_format.dart';
+import '../bottom_fade.dart';
 import '../categories/category_editor_sheet.dart';
 import '../categories/category_grid.dart';
 import '../categories/category_selection.dart';
@@ -287,8 +288,8 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
             // the step overflows on short screens.
             height: (screenHeight * 0.4).clamp(120.0, 320.0),
             child: loaded != null
-                ? _bottomFade(
-                    CategoryGrid(
+                ? BottomFade(
+                    child: CategoryGrid(
                       categories: loaded,
                       selectedId: selected,
                       onSelected: (id) => setState(() => _categoryId = id),
@@ -325,16 +326,4 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
       ),
     );
   }
-
-  /// Fades the bottom edge of a scroll area to hint at more content.
-  Widget _bottomFade(Widget child) => ShaderMask(
-    blendMode: BlendMode.dstIn,
-    shaderCallback: (rect) => const LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
-      stops: [0, 0.9, 1],
-    ).createShader(rect),
-    child: child,
-  );
 }
