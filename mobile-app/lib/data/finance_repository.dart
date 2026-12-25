@@ -194,7 +194,7 @@ class FinanceRepository {
     // Totals: date range only, type filter ignored, transfers excluded.
     final totalsRows = await _db.rawQuery(
       'SELECT type, normalized_amount, date FROM ${AppDatabase.transactionsTable} t '
-      '$rangeClause',
+      '$rangeClause ORDER BY t.date',
       args,
     );
     // Type filter applies to the listing + count only.
@@ -222,35 +222,51 @@ class FinanceRepository {
     final byDate = query.sortBy == 'date';
     var page = query.page;
     int? pageCount;
-    final String pageClause;
+    // Null when a date sort has no pages (no rows): nothing to fetch.
+    final String? pageClause;
     final List<Object?> pageArgs;
     if (byDate) {
       // Cut pages at day boundaries so a day's rows are never split.
       final typeValues = {for (final t in query.types) t.value};
-      final perDay = <DateTime, int>{};
+      // Rows arrive date-ascending, so a DateTime is built once per day (when
+      // a row crosses into the next day), not once per row.
+      final perDay = <(DateTime, int)>[];
+      var dayStart = DateTime(0);
+      var windowFrom = 0;
+      var windowTo = 0;
       for (final row in totalsRows) {
         if (typeValues.isNotEmpty && !typeValues.contains(row['type'])) {
           continue;
         }
-        final day = startOfDay(
-          DateTime.fromMillisecondsSinceEpoch(row['date'] as int),
-        );
-        perDay[day] = (perDay[day] ?? 0) + 1;
+        final ms = row['date'] as int;
+        if (ms < windowFrom || ms >= windowTo) {
+          dayStart = startOfDay(DateTime.fromMillisecondsSinceEpoch(ms));
+          windowFrom = dayStart.millisecondsSinceEpoch;
+          windowTo = DateTime(
+            dayStart.year,
+            dayStart.month,
+            dayStart.day + 1,
+          ).millisecondsSinceEpoch;
+          perDay.add((dayStart, 0));
+        }
+        final last = perDay.length - 1;
+        perDay[last] = (perDay[last].$1, perDay[last].$2 + 1);
       }
-      final ordered = perDay.keys.toList()..sort();
-      if (query.sortDir != 'asc') ordered.setAll(0, ordered.reversed.toList());
-      final pages = packDayPages([
-        for (final day in ordered) (day, perDay[day]!),
-      ], query.pageSize);
+      if (query.sortDir != 'asc') {
+        perDay.setAll(0, perDay.reversed.toList());
+      }
+      final pages = packDayPages(perDay, query.pageSize);
       pageCount = max(1, pages.length);
       page = query.page.clamp(1, pageCount);
       if (pages.isEmpty) {
-        pageClause = filterClause;
-        pageArgs = filterArgs;
+        pageClause = null;
+        pageArgs = const [];
       } else {
         final pageDays = pages[page - 1];
-        final first = pageDays.reduce((a, b) => a.isBefore(b) ? a : b);
-        final last = pageDays.reduce((a, b) => a.isAfter(b) ? a : b);
+        // Days are in display order: oldest-first when ascending.
+        final asc = query.sortDir == 'asc';
+        final first = asc ? pageDays.first : pageDays.last;
+        final last = asc ? pageDays.last : pageDays.first;
         pageClause =
             '${filterClause.isEmpty ? 'WHERE' : '$filterClause AND'} '
             't.date >= ? AND t.date < ?';
@@ -267,15 +283,17 @@ class FinanceRepository {
     final offset = byDate ? 0 : (page - 1) * query.pageSize;
     final limit = byDate ? -1 : query.pageSize;
 
-    final rows = await _db.rawQuery(
-      '''
+    final rows = pageClause == null
+        ? const <Map<String, Object?>>[]
+        : await _db.rawQuery(
+            '''
       $_txSelect
       $pageClause
       ORDER BY $orderCol $dir, t.id DESC
       LIMIT ? OFFSET ?
     ''',
-      [...pageArgs, limit, offset],
-    );
+            [...pageArgs, limit, offset],
+          );
 
     final items = rows.map(_txFromRow).toList();
 
