@@ -17,6 +17,7 @@ class TransactionsPage {
     required this.pageSize,
     required this.totals,
     this.dayNets = const {},
+    this.pageCount,
   });
 
   final List<TransactionItem> transactions;
@@ -29,6 +30,11 @@ class TransactionsPage {
   /// midnight. Only days present on this page with a non-zero net.
   final Map<DateTime, String> dayNets;
 
+  /// Page count when pages are cut at day boundaries (so it is not derivable
+  /// from [total]); null for fixed-size paging.
+  final int? pageCount;
+
   int get totalPages =>
-      pageSize <= 0 ? 1 : (total / pageSize).ceil().clamp(1, 1 << 30);
+      pageCount ??
+      (pageSize <= 0 ? 1 : (total / pageSize).ceil().clamp(1, 1 << 30));
 }
