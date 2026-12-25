@@ -269,6 +269,7 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
           loading: () => TransactionRowsSkeleton(count: _lastCount),
           error: (_, _) => const FinanceError('Could not load transactions.'),
           data: (result) {
+            if (!async.isLoading) _syncPage(result.data.page);
             _lastCount = result.data.transactions.isEmpty
                 ? _pageSize
                 : result.data.transactions.length;
@@ -336,6 +337,15 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
           ),
       ],
     );
+  }
+
+  /// The repository clamps an out-of-range page; adopt its page so the next
+  /// reload doesn't jump back to the stale one. Deferred: no setState in build.
+  void _syncPage(int page) {
+    if (page == _page) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && page != _page) setState(() => _page = page);
+    });
   }
 
   void _goToPage(int page) => setState(() {

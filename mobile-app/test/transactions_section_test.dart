@@ -1196,4 +1196,40 @@ void main() {
     expect(find.text('Wednesday, Mar 4, 2020'), findsOneWidget);
     expect(find.textContaining('8,910.31', findRichText: true), findsOneWidget);
   });
+
+  testWidgets('adopts the page the repository clamped to', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final asked = <int>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(
+            SettingsRepository(prefs),
+          ),
+          overrideBalanceHidden(false),
+          currencyProvider.overrideWith(
+            (ref) async => const CachedResult(data: 'BDT'),
+          ),
+          transactionsProvider.overrideWith((ref, query) async {
+            asked.add(query.page);
+            // The repository only has page 1 left: it clamps and says so.
+            return CachedResult(data: _page(1));
+          }),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.theme,
+          home: const Scaffold(
+            body: SingleChildScrollView(child: TransactionsSection()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.chevron_right));
+    await tester.pumpAndSettle();
+
+    expect(asked, [1, 2, 1]);
+  });
 }
