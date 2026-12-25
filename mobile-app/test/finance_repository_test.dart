@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/data/finance_repository.dart';
 import 'package:pawlet/models/finance/transaction.dart';
+import 'package:pawlet/models/finance/transactions_page.dart';
 import 'package:pawlet/models/finance/trends.dart';
 import 'package:pawlet/models/finance/tx_query.dart';
 import 'package:pawlet/theme/category_palette.dart';
@@ -170,6 +171,133 @@ void main() {
       expect(d.message?.content, 'sent 50');
       expect(d.pairedMessage?.sender, 'E');
       expect(d.pairedMessage?.content, 'got 50');
+      await db.close();
+    });
+  });
+
+  group('day-aligned pages', () {
+    Future<dynamic> seeded() async {
+      final db = await openTestDb();
+      var ts = 1;
+      Future<void> add(String amount, String type, DateTime date) async {
+        final m = await insertSms(db, sender: 'S$ts', ts: ts++);
+        await insertTx(
+          db,
+          messageId: m,
+          amount: amount,
+          type: type,
+          date: date,
+        );
+      }
+
+      for (var i = 0; i < 6; i++) {
+        await add('10', 'expense', DateTime(2026, 12, 20, 8 + i));
+      }
+      for (var i = 0; i < 6; i++) {
+        await add('10', 'income', DateTime(2026, 12, 19, 8 + i));
+      }
+      await add('1000', 'expense', DateTime(2026, 12, 18, 9));
+      await add('625', 'income', DateTime(2026, 12, 18, 10));
+      for (var i = 0; i < 3; i++) {
+        await add('10', 'expense', DateTime(2026, 12, 17, 8 + i));
+      }
+      return db;
+    }
+
+    Future<TransactionsPage> load(dynamic db, TxQuery q) async =>
+        (await FinanceRepository(db).transactions(q)).data;
+
+    Set<int> days(TransactionsPage p) => {
+      for (final t in p.transactions) t.date.day,
+    };
+
+    test('newest first never splits a day', () async {
+      final db = await seeded();
+      final p1 = await load(db, const TxQuery(pageSize: 10));
+      final p2 = await load(db, const TxQuery(pageSize: 10, page: 2));
+      expect(p1.transactions, hasLength(12));
+      expect(days(p1), {20, 19});
+      expect(p2.transactions, hasLength(5));
+      expect(days(p2), {18, 17});
+      expect(p1.totalPages, 2);
+      expect(p2.transactions.where((t) => t.date.day == 18), hasLength(2));
+      expect(
+        Decimal.parse(p2.dayNets[DateTime(2026, 12, 18)]!),
+        Decimal.parse('-375'),
+      );
+      await db.close();
+    });
+
+    test('oldest first packs from the earliest day', () async {
+      final db = await seeded();
+      final p1 = await load(db, const TxQuery(pageSize: 10, sortDir: 'asc'));
+      final p2 = await load(
+        db,
+        const TxQuery(pageSize: 10, sortDir: 'asc', page: 2),
+      );
+      expect(p1.transactions, hasLength(11));
+      expect(days(p1), {17, 18, 19});
+      expect(days(p2), {20});
+      expect(p2.transactions, hasLength(6));
+      await db.close();
+    });
+
+    test('type filter decides what is counted and shown', () async {
+      final db = await seeded();
+      const q = TxQuery(pageSize: 10, types: [TxType.expense]);
+      final p1 = await load(db, q);
+      final p2 = await load(
+        db,
+        const TxQuery(pageSize: 10, types: [TxType.expense], page: 2),
+      );
+      // Expense rows: Dec 20 x6, Dec 18 x1, Dec 17 x3 = 10 rows, Dec 19 none.
+      expect(p1.transactions, hasLength(10));
+      expect(days(p1), {20, 18, 17});
+      expect(p1.totalPages, 1);
+      expect(p2.page, 1);
+      expect(p1.transactions.every((t) => t.type == TxType.expense), isTrue);
+      await db.close();
+    });
+
+    test('a page past the end returns the last page', () async {
+      final db = await seeded();
+      final p = await load(db, const TxQuery(pageSize: 10, page: 9));
+      expect(p.page, 2);
+      expect(p.transactions, hasLength(5));
+      expect(days(p), {18, 17});
+      await db.close();
+    });
+
+    test('no rows gives one empty page', () async {
+      final db = await openTestDb();
+      final p = await load(db, const TxQuery(pageSize: 10, page: 3));
+      expect(p.transactions, isEmpty);
+      expect(p.page, 1);
+      expect(p.totalPages, 1);
+      await db.close();
+    });
+
+    test("a row at local midnight stays in its own day's page", () async {
+      final db = await seeded();
+      final m = await insertSms(db, sender: 'Mid', ts: 999);
+      await insertTx(
+        db,
+        messageId: m,
+        amount: '5',
+        type: 'expense',
+        date: DateTime(2026, 12, 19),
+      );
+      final p1 = await load(db, const TxQuery(pageSize: 10));
+      expect(p1.transactions, hasLength(13));
+      expect(p1.transactions.where((t) => t.date.day == 19), hasLength(7));
+      await db.close();
+    });
+
+    test('amount sorts keep fixed-size pages', () async {
+      final db = await seeded();
+      final p = await load(db, const TxQuery(pageSize: 10, sortBy: 'amount'));
+      expect(p.transactions, hasLength(10));
+      expect(p.totalPages, 2);
       await db.close();
     });
   });

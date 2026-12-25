@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:decimal/decimal.dart';
 import 'package:sqflite/sqflite.dart';
@@ -16,6 +18,7 @@ import '../utils/currency_format.dart';
 import '../utils/date_range.dart';
 import 'banks_repository.dart';
 import 'database.dart';
+import 'day_pages.dart';
 
 /// How far back (relative to the last-seen time) a transaction's own date may
 /// be for it to count as "new" in the categorize reminder. Excludes bulk
@@ -171,6 +174,10 @@ class FinanceRepository {
 
   // ---- transactions -------------------------------------------------------
 
+  /// One page of transactions. Date sorts cut pages at day boundaries (see
+  /// [packDayPages]) so a day's rows, and its net, are never split across
+  /// pages; the requested page is clamped to the last one and the clamped
+  /// number is returned. Amount sorts use fixed-size row pages.
   Future<CachedResult<TransactionsPage>> transactions(TxQuery query) async {
     final where = <String>[];
     final args = <Object?>[];
@@ -212,16 +219,62 @@ class FinanceRepository {
         ? 'CAST(t.normalized_amount AS REAL)'
         : 't.date';
     final dir = query.sortDir == 'asc' ? 'ASC' : 'DESC';
-    final offset = (query.page - 1) * query.pageSize;
+    final byDate = query.sortBy == 'date';
+    var page = query.page;
+    int? pageCount;
+    final String pageClause;
+    final List<Object?> pageArgs;
+    if (byDate) {
+      // Cut pages at day boundaries so a day's rows are never split.
+      final typeValues = {for (final t in query.types) t.value};
+      final perDay = <DateTime, int>{};
+      for (final row in totalsRows) {
+        if (typeValues.isNotEmpty && !typeValues.contains(row['type'])) {
+          continue;
+        }
+        final day = startOfDay(
+          DateTime.fromMillisecondsSinceEpoch(row['date'] as int),
+        );
+        perDay[day] = (perDay[day] ?? 0) + 1;
+      }
+      final ordered = perDay.keys.toList()..sort();
+      if (query.sortDir != 'asc') ordered.setAll(0, ordered.reversed.toList());
+      final pages = packDayPages([
+        for (final day in ordered) (day, perDay[day]!),
+      ], query.pageSize);
+      pageCount = max(1, pages.length);
+      page = query.page.clamp(1, pageCount);
+      if (pages.isEmpty) {
+        pageClause = filterClause;
+        pageArgs = filterArgs;
+      } else {
+        final pageDays = pages[page - 1];
+        final first = pageDays.reduce((a, b) => a.isBefore(b) ? a : b);
+        final last = pageDays.reduce((a, b) => a.isAfter(b) ? a : b);
+        pageClause =
+            '${filterClause.isEmpty ? 'WHERE' : '$filterClause AND'} '
+            't.date >= ? AND t.date < ?';
+        pageArgs = [
+          ...filterArgs,
+          first.millisecondsSinceEpoch,
+          DateTime(last.year, last.month, last.day + 1).millisecondsSinceEpoch,
+        ];
+      }
+    } else {
+      pageClause = filterClause;
+      pageArgs = filterArgs;
+    }
+    final offset = byDate ? 0 : (page - 1) * query.pageSize;
+    final limit = byDate ? -1 : query.pageSize;
 
     final rows = await _db.rawQuery(
       '''
       $_txSelect
-      $filterClause
+      $pageClause
       ORDER BY $orderCol $dir, t.id DESC
       LIMIT ? OFFSET ?
     ''',
-      [...filterArgs, query.pageSize, offset],
+      [...pageArgs, limit, offset],
     );
 
     final items = rows.map(_txFromRow).toList();
@@ -272,10 +325,11 @@ class FinanceRepository {
       TransactionsPage(
         transactions: items,
         total: total,
-        page: query.page,
+        page: page,
         pageSize: query.pageSize,
         totals: Totals(income: income.toString(), expense: expense.toString()),
         dayNets: dayNets,
+        pageCount: pageCount,
       ),
     );
   }
