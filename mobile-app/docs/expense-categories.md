@@ -57,7 +57,7 @@ No bank is needed.
    the phone keyboard: `+ − × ÷` work with the usual precedence, the expression shows above its
    live result, and the result is what gets saved (rules in `lib/utils/amount_expression.dart`).
    Date and note sit under the keypad as small pills. Tapping the note pill hides the keypad and
-   opens the phone keyboard for the note; the keyboard's done key, or tapping the one-line amount,
+   opens the phone keyboard for the note; the keyboard's done key, or tapping the amount (which stays as it was above the keypad),
    brings the keypad back.
 2. For expenses: pick a category from the grid, and optionally switch on **Mark as transfer**,
    which keeps the entry out of income and expense totals. Use it for spending cash that an ATM withdrawal

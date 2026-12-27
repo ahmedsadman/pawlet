@@ -88,33 +88,6 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('summary row shows expression and result and is tappable', (
-    tester,
-  ) async {
-    var taps = 0;
-    await _pump(
-      tester,
-      AmountSummaryRow(input: '60*2', currency: 'BDT', onTap: () => taps++),
-    );
-    expect(find.text('60 × 2'), findsOneWidget);
-    expect(find.text('120'), findsOneWidget);
-    await tester.tap(find.byType(AmountSummaryRow));
-    expect(taps, 1);
-  });
-
-  testWidgets('a long input in the summary row does not overflow', (
-    tester,
-  ) async {
-    _narrow(tester);
-    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
-    addTearDown(tester.platformDispatcher.clearAllTestValues);
-    await _pump(
-      tester,
-      AmountSummaryRow(input: '9' * 24, currency: 'BDT', onTap: () {}),
-    );
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('note pill truncates a 100-char note on one line', (
     tester,
   ) async {
