@@ -25,10 +25,10 @@ final Decimal kMaxSavableAmount = Decimal.parse('1000000000000000');
 bool isSavableAmount(Decimal? value) =>
     value != null && value > Decimal.zero && value < kMaxSavableAmount;
 
-const _operators = {'+', '-', '*', '/'};
-const _glyphs = {'+': '+', '-': '−', '*': '×', '/': '÷'};
+/// How each operator key id is shown, on the keypad and in the expression.
+const kAmountOperatorGlyphs = {'+': '+', '-': '−', '*': '×', '/': '÷'};
 
-bool _isOperator(String c) => _operators.contains(c);
+bool _isOperator(String c) => kAmountOperatorGlyphs.containsKey(c);
 bool _isDigit(String c) => c.length == 1 && '0123456789'.contains(c);
 
 /// The number being typed at the end of [input] (after the last operator).
@@ -76,13 +76,19 @@ String applyAmountKey(String input, String key, {bool replace = false}) {
 String _capped(String old, String next) =>
     next.length > kMaxAmountInputLength ? old : next;
 
-bool hasAmountOperator(String input) => input.split('').any(_isOperator);
+bool hasAmountOperator(String input) {
+  for (var i = 0; i < input.length; i++) {
+    if (_isOperator(input[i])) return true;
+  }
+  return false;
+}
 
 /// Splits [input] into alternating number and operator tokens.
 List<String> _tokens(String input) {
   final tokens = <String>[];
   final buffer = StringBuffer();
-  for (final c in input.split('')) {
+  for (var i = 0; i < input.length; i++) {
+    final c = input[i];
     if (_isOperator(c)) {
       tokens
         ..add(buffer.toString())
@@ -120,6 +126,7 @@ Decimal? evaluateAmount(String input) {
   var sign = Decimal.one;
   var num = numbers[0]!;
   var den = Decimal.one;
+  Decimal term() => sign * (num / den).toDecimal(scaleOnInfinitePrecision: 10);
   for (var i = 1; i < tokens.length; i += 2) {
     final op = tokens[i];
     final value = numbers[(i + 1) ~/ 2]!;
@@ -130,13 +137,13 @@ Decimal? evaluateAmount(String input) {
         if (value == Decimal.zero) return null;
         den *= value;
       default:
-        total += sign * (num / den).toDecimal(scaleOnInfinitePrecision: 10);
+        total += term();
         sign = op == '-' ? -Decimal.one : Decimal.one;
         num = value;
         den = Decimal.one;
     }
   }
-  total += sign * (num / den).toDecimal(scaleOnInfinitePrecision: 10);
+  total += term();
   return total.round(scale: 2);
 }
 
@@ -152,28 +159,14 @@ String normalizeStoredAmount(String stored) {
   return value == null || value < Decimal.zero ? '' : amountToStorage(value);
 }
 
-String _groupNumber(String number) {
-  final dot = number.indexOf('.');
-  if (dot < 0) return groupThousands(number);
-  return '${groupThousands(number.substring(0, dot))}${number.substring(dot)}';
-}
-
 /// [input] for display: numbers grouped exactly as typed (a trailing `.` or
 /// zeros stay visible), operators as spaced glyphs (`1,200 × 2`).
 String formatAmountExpression(String input) {
   final parts = [
     for (final t in _tokens(input))
-      _isOperator(t) ? _glyphs[t]! : _groupNumber(t),
+      _isOperator(t) ? kAmountOperatorGlyphs[t]! : groupDigits(t),
   ];
   return parts.where((p) => p.isNotEmpty).join(' ');
-}
-
-/// [value] with two decimals and [currency], computed on the `Decimal` so huge
-/// values format correctly: `1,234.50 BDT`.
-String formatAmountMoney(Decimal value, String currency) {
-  final negative = value < Decimal.zero;
-  final fixed = value.abs().toStringAsFixed(2);
-  return '${negative ? '-' : ''}${_groupNumber(fixed)} $currency';
 }
 
 /// [value] for display: grouped, with 2 decimals only when the fraction is
@@ -184,5 +177,5 @@ String formatAmountValue(Decimal value) {
   final text = abs == abs.truncate()
       ? abs.truncate().toString()
       : abs.toStringAsFixed(2);
-  return '${negative ? '−' : ''}${_groupNumber(text)}';
+  return '${negative ? '−' : ''}${groupDigits(text)}';
 }

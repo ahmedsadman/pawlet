@@ -1420,14 +1420,7 @@ void main() {
       await openCategorized(tester);
       await _openNote(tester);
       expect(find.text('Tap to change amount'), findsNothing);
-      await tester.tap(
-        find
-            .ancestor(
-              of: find.byType(AmountDisplay),
-              matching: find.byType(InkWell),
-            )
-            .first,
-      );
+      await tester.tap(find.byType(AmountDisplay));
       await tester.pumpAndSettle();
       expect(find.byType(AmountKeypad), findsOneWidget);
       expect(_noteField(), findsNothing);

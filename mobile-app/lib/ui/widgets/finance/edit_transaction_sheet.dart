@@ -2,10 +2,12 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../models/finance/category.dart';
 import '../../../models/finance/transaction.dart';
 import '../../../state/finance_providers.dart';
 import '../../../theme/catppuccin_theme.dart';
 import '../../../utils/amount_expression.dart';
+import '../../../utils/currency_format.dart';
 import '../../../utils/time_format.dart';
 import '../categories/category_avatar.dart';
 import '../categories/category_editor_sheet.dart';
@@ -14,6 +16,7 @@ import '../categories/category_step.dart';
 import '../keyboard_inset.dart';
 import 'amount_display.dart';
 import 'amount_keypad.dart';
+import 'note_mode_editor.dart';
 import 'note_pill.dart';
 
 /// What the edit sheet pops with.
@@ -54,17 +57,22 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
   /// Whether the keypad has been opened; once it has, step 1 stays on it.
   bool _keypadOpen = false;
 
-  /// The next digit or `.` replaces the saved amount (first keypress only).
-  bool _replacePending = true;
+  /// The saved amount as the keypad reads it; null when it isn't a number.
+  late final Decimal? _original;
 
-  /// Whether any keypad key was pressed.
+  /// Whether any keypad key was pressed. Until then the next digit or `.`
+  /// replaces the saved amount.
   bool _touched = false;
   bool _noteMode = false;
+
+  /// Built once: it never changes, so keypresses don't rebuild its keys.
+  late final Widget _keypad = AmountKeypad(onKey: _onKey);
 
   @override
   void initState() {
     super.initState();
     _input = normalizeStoredAmount(widget.tx.normalizedAmount);
+    _original = evaluateAmount(_input);
     _note = TextEditingController(text: widget.tx.note);
     _type = widget.tx.type;
     _categoryId = widget.tx.categoryId;
@@ -79,8 +87,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
   }
 
   void _onKey(String key) => setState(() {
-    _input = applyAmountKey(_input, key, replace: _replacePending);
-    _replacePending = false;
+    _input = applyAmountKey(_input, key, replace: !_touched);
     _touched = true;
   });
 
@@ -96,10 +103,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
 
   /// Same number as saved (or never touched): the original string is kept so
   /// an untouched amount never counts as a change.
-  bool get _unchanged =>
-      !_touched ||
-      _result ==
-          evaluateAmount(normalizeStoredAmount(widget.tx.normalizedAmount));
+  bool get _unchanged => !_touched || _result == _original;
 
   bool get _amountValid => _unchanged || isSavableAmount(_result);
 
@@ -210,81 +214,16 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
             ),
             const SizedBox(height: 8),
           ],
-          if (_noteMode) ...[
-            // Same readout as above the keypad, so only the keypad/keyboard
-            // swaps; tapping it brings the keypad back.
-            InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => _leaveNoteMode(openKeypad: true),
-              child: AmountDisplay(input: _input, currency: currency),
-            ),
-            const SizedBox(height: 4),
-            TextField(
+          if (_noteMode)
+            NoteModeEditor(
+              input: _input,
+              currency: currency,
               controller: _note,
-              autofocus: true,
-              maxLength: kNoteMaxLength,
-              keyboardType: TextInputType.text,
-              maxLines: null,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _leaveNoteMode(),
-              decoration: const InputDecoration(
-                labelText: 'Note (optional)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ] else ...[
-            if (_keypadOpen) ...[
-              AmountDisplay(input: _input, currency: currency),
-              AmountKeypad(onKey: _onKey),
-            ] else
-              AmountDisplay(
-                input: _input,
-                currency: currency,
-                hint: 'Tap to change amount',
-                onTap: () => setState(() => _keypadOpen = true),
-              ),
-            const SizedBox(height: 12),
-            SegmentedButton<TxType>(
-              expandedInsets: EdgeInsets.zero,
-              segments: [
-                for (final t in TxType.values)
-                  ButtonSegment(value: t, label: Text(_typeLabel(t))),
-              ],
-              selected: {_type},
-              onSelectionChanged: (s) => setState(() => _type = s.first),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Flexible(
-                  child: NotePill(
-                    note: _note.text,
-                    onTap: () => setState(() => _noteMode = true),
-                  ),
-                ),
-              ],
-            ),
-            if (current != null && !_keypadOpen) ...[
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  CategoryAvatar(
-                    iconKey: current.iconKey,
-                    color: Color(current.argb),
-                    size: 26,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Currently: ${current.name}',
-                      style: theme.textTheme.bodyMedium,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ],
+              onTapAmount: () => _leaveNoteMode(openKeypad: true),
+              onDone: _leaveNoteMode,
+            )
+          else
+            ..._amountBody(theme, current, currency),
           const SizedBox(height: 24),
           SizedBox(
             width: double.infinity,
@@ -304,11 +243,72 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
     );
   }
 
+  /// Step 1 outside note mode: the amount (card, or readout + keypad once
+  /// opened), type, note pill and, while the keypad is closed, the category.
+  List<Widget> _amountBody(
+    ThemeData theme,
+    Category? current,
+    String currency,
+  ) => [
+    if (_keypadOpen) ...[
+      AmountDisplay(input: _input, currency: currency),
+      _keypad,
+    ] else
+      AmountDisplay(
+        input: _input,
+        currency: currency,
+        hint: 'Tap to change amount',
+        card: true,
+        onTap: () => setState(() => _keypadOpen = true),
+      ),
+    const SizedBox(height: 12),
+    SegmentedButton<TxType>(
+      expandedInsets: EdgeInsets.zero,
+      segments: [
+        for (final t in TxType.values)
+          ButtonSegment(value: t, label: Text(_typeLabel(t))),
+      ],
+      selected: {_type},
+      onSelectionChanged: (s) => setState(() => _type = s.first),
+    ),
+    const SizedBox(height: 10),
+    Align(
+      alignment: Alignment.centerLeft,
+      child: NotePill(
+        note: _note.text,
+        onTap: () => setState(() => _noteMode = true),
+      ),
+    ),
+    if (current != null && !_keypadOpen) ...[
+      const SizedBox(height: 16),
+      Row(
+        children: [
+          CategoryAvatar(
+            iconKey: current.iconKey,
+            color: Color(current.argb),
+            size: 26,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Currently: ${current.name}',
+              style: theme.textTheme.bodyMedium,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    ],
+  ];
+
   Widget _stepTwo(ThemeData theme) {
     final categoriesAsync = ref.watch(categoriesProvider);
     final amount =
-        (_unchanged ? Decimal.tryParse(widget.tx.normalizedAmount) : _result) ??
-        Decimal.zero;
+        ((_unchanged
+                    ? Decimal.tryParse(widget.tx.normalizedAmount)
+                    : _result) ??
+                Decimal.zero)
+            .toDouble();
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -317,7 +317,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
           CategoryStepHeader(
             title:
                 '${_typeLabel(_type)} · '
-                '${formatAmountMoney(amount, widget.tx.normalizedCurrency)} · '
+                '${formatMoney(amount, widget.tx.normalizedCurrency)} · '
                 '${dateLabel(widget.tx.date)}',
             onBack: () => _goToStep(0),
           ),

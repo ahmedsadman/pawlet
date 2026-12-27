@@ -140,14 +140,6 @@ void main() {
       expect(formatAmountValue(d('1234567.8')), '1,234,567.80');
     });
 
-    test('formatAmountMoney uses two decimals and the currency', () {
-      expect(formatAmountMoney(d('120'), 'BDT'), '120.00 BDT');
-      expect(
-        formatAmountMoney(d('999999999999999999999999'), 'BDT'),
-        '999,999,999,999,999,999,999,999.00 BDT',
-      );
-    });
-
     test('isSavableAmount needs a positive result below the cap', () {
       expect(isSavableAmount(d('0.01')), isTrue);
       expect(isSavableAmount(d('0')), isFalse);

@@ -18,8 +18,6 @@ class AmountKeypad extends StatelessWidget {
     ['.', '0', kAmountKeyBackspace, '+'],
   ];
 
-  static const _glyphs = {'/': '÷', '*': '×', '-': '−', '+': '+'};
-
   @override
   Widget build(BuildContext context) {
     final f = AppTheme.flavor;
@@ -45,24 +43,32 @@ class AmountKeypad extends StatelessWidget {
 
   Widget _key(BuildContext context, String id) {
     final f = AppTheme.flavor;
-    final operator = _glyphs[id];
-    final Widget label = id == kAmountKeyBackspace
-        ? Icon(Icons.backspace_outlined, size: 22, color: f.text)
-        : Text(
-            operator ?? id,
-            style: TextStyle(
-              fontSize: 22,
-              color: operator != null ? f.mauve : f.text,
-            ),
-          );
-    final button = InkWell(
-      key: ValueKey('amount-key-$id'),
-      borderRadius: BorderRadius.circular(12),
-      onTap: () => onKey(id),
-      child: SizedBox(height: 52, child: Center(child: label)),
+    if (id == kAmountKeyBackspace) {
+      return Tooltip(
+        message: 'Delete',
+        child: _button(
+          id,
+          Icon(Icons.backspace_outlined, size: 22, color: f.text),
+        ),
+      );
+    }
+    final operator = kAmountOperatorGlyphs[id];
+    return _button(
+      id,
+      Text(
+        operator ?? id,
+        style: TextStyle(
+          fontSize: 22,
+          color: operator != null ? f.mauve : f.text,
+        ),
+      ),
     );
-    return id == kAmountKeyBackspace
-        ? Tooltip(message: 'Delete', child: button)
-        : button;
   }
+
+  Widget _button(String id, Widget label) => InkWell(
+    key: ValueKey('amount-key-$id'),
+    borderRadius: const BorderRadius.all(Radius.circular(12)),
+    onTap: () => onKey(id),
+    child: SizedBox(height: 52, child: Center(child: label)),
+  );
 }

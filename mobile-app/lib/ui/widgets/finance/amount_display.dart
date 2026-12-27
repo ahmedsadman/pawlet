@@ -5,8 +5,8 @@ import '../../../utils/amount_expression.dart';
 
 /// The big number: the typed number while there is no operator, otherwise the
 /// live result (`—` when it can't be computed, e.g. division by zero).
-String _bigText(String input) {
-  if (!hasAmountOperator(input)) {
+String _bigText(String input, bool hasOperator) {
+  if (!hasOperator) {
     return input.isEmpty ? '0' : formatAmountExpression(input);
   }
   final result = evaluateAmount(input);
@@ -19,14 +19,16 @@ String _bigText(String input) {
 /// height never changes while typing.
 /// The result is neutral text for every transaction type.
 ///
-/// With [onTap] it becomes a tappable card (Edit's "tap to change amount"),
-/// optionally showing [hint] above the number.
+/// [onTap] makes it tappable. With [card] it sits on a padded card (Edit's
+/// "tap to change amount"), optionally showing [hint] above the number;
+/// without, it looks exactly like the readout above the keypad.
 class AmountDisplay extends StatelessWidget {
   const AmountDisplay({
     required this.input,
     required this.currency,
     this.hint,
     this.onTap,
+    this.card = false,
     super.key,
   });
 
@@ -34,15 +36,17 @@ class AmountDisplay extends StatelessWidget {
   final String currency;
   final String? hint;
   final VoidCallback? onTap;
+  final bool card;
 
   @override
   Widget build(BuildContext context) {
     final f = AppTheme.flavor;
     final theme = Theme.of(context);
+    final hasOperator = hasAmountOperator(input);
     final content = Padding(
       padding: EdgeInsets.symmetric(
-        horizontal: onTap == null ? 4 : 14,
-        vertical: onTap == null ? 10 : 12,
+        horizontal: card ? 14 : 4,
+        vertical: card ? 12 : 10,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -60,7 +64,7 @@ class AmountDisplay extends StatelessWidget {
           // Always laid out (blank without an operator) so the first operator
           // doesn't grow the sheet.
           Text(
-            hasAmountOperator(input) ? formatAmountExpression(input) : ' ',
+            hasOperator ? formatAmountExpression(input) : ' ',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 16, color: f.subtext0),
@@ -74,7 +78,7 @@ class AmountDisplay extends StatelessWidget {
               textBaseline: TextBaseline.alphabetic,
               children: [
                 Text(
-                  _bigText(input),
+                  _bigText(input, hasOperator),
                   style: TextStyle(
                     fontSize: 36,
                     fontWeight: FontWeight.w600,
@@ -92,15 +96,16 @@ class AmountDisplay extends StatelessWidget {
         ],
       ),
     );
-    if (onTap == null) return SizedBox(width: double.infinity, child: content);
+    final body = SizedBox(width: double.infinity, child: content);
+    if (onTap == null) return body;
+    final radius = BorderRadius.circular(card ? 16 : 12);
+    final tappable = InkWell(borderRadius: radius, onTap: onTap, child: body);
+    if (!card) return tappable;
     return Material(
       color: f.mantle,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: radius,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(width: double.infinity, child: content),
-      ),
+      child: tappable,
     );
   }
 }
