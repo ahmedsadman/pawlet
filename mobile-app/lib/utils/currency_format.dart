@@ -13,7 +13,7 @@ const String kBaseCurrency = 'BDT';
 String maskAmount(String currency) => '$maskedValue $currency';
 
 /// Groups the integer part of a number with commas: `1234567` -> `1,234,567`.
-String groupThousands(String integerPart) {
+String _groupThousands(String integerPart) {
   final buffer = StringBuffer();
   for (var i = 0; i < integerPart.length; i++) {
     if (i > 0 && (integerPart.length - i) % 3 == 0) buffer.write(',');
@@ -22,13 +22,21 @@ String groupThousands(String integerPart) {
   return buffer.toString();
 }
 
+/// Groups the integer part of an unsigned plain number string, keeping any
+/// fraction exactly as written: `1234.5` -> `1,234.5`, `60.` -> `60.`.
+String groupDigits(String number) {
+  final dot = number.indexOf('.');
+  if (dot < 0) return _groupThousands(number);
+  return '${_groupThousands(number.substring(0, dot))}${number.substring(dot)}';
+}
+
 /// Formats a number with thousands separators and two decimals: `-1,234.50`.
+/// From 1e21 `toStringAsFixed` switches to exponent form, which is returned
+/// ungrouped rather than mangled.
 String formatNumber(double value) {
   final negative = value < 0;
   final fixed = value.abs().toStringAsFixed(2);
-  final dot = fixed.indexOf('.');
-  final grouped =
-      '${groupThousands(fixed.substring(0, dot))}${fixed.substring(dot)}';
+  final grouped = fixed.contains('e') ? fixed : groupDigits(fixed);
   return negative ? '-$grouped' : grouped;
 }
 

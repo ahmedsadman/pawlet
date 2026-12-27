@@ -15,6 +15,7 @@ import '../keyboard_inset.dart';
 import 'amount_display.dart';
 import 'amount_keypad.dart';
 import 'filter_pill_style.dart';
+import 'note_mode_editor.dart';
 import 'note_pill.dart';
 
 /// Opens the "add manual transaction" bottom sheet. Resolves to `true` when a
@@ -46,6 +47,9 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
   final _note = TextEditingController();
   String _input = '';
   bool _noteMode = false;
+
+  /// Built once: it never changes, so keypresses don't rebuild its keys.
+  late final Widget _keypad = AmountKeypad(onKey: _onKey);
   int _step = 0;
   int? _categoryId;
   late bool _transfer;
@@ -192,7 +196,16 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
             onSelectionChanged: (s) => setState(() => _type = s.first),
           ),
           const SizedBox(height: 4),
-          if (_noteMode) ..._noteModeBody() else ..._keypadBody(theme),
+          if (_noteMode)
+            NoteModeEditor(
+              input: _input,
+              currency: kBaseCurrency,
+              controller: _note,
+              onTapAmount: () => _setNoteMode(false),
+              onDone: () => _setNoteMode(false),
+            )
+          else
+            ..._keypadBody(theme),
           const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
@@ -210,7 +223,7 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
 
   List<Widget> _keypadBody(ThemeData theme) => [
     AmountDisplay(input: _input, currency: kBaseCurrency),
-    AmountKeypad(onKey: _onKey),
+    _keypad,
     const SizedBox(height: 10),
     Row(
       children: [
@@ -231,34 +244,10 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
     ),
   ];
 
-  List<Widget> _noteModeBody() => [
-    // Same readout as above the keypad, so only the keypad/keyboard swaps;
-    // tapping it brings the keypad back.
-    InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: () => _setNoteMode(false),
-      child: AmountDisplay(input: _input, currency: kBaseCurrency),
-    ),
-    const SizedBox(height: 4),
-    TextField(
-      controller: _note,
-      autofocus: true,
-      maxLength: kNoteMaxLength,
-      keyboardType: TextInputType.text,
-      maxLines: null,
-      textInputAction: TextInputAction.done,
-      onSubmitted: (_) => _setNoteMode(false),
-      decoration: const InputDecoration(
-        labelText: 'Note (optional)',
-        border: OutlineInputBorder(),
-      ),
-    ),
-  ];
-
   Widget _stepTwo(ThemeData theme) {
     final categoriesAsync = ref.watch(categoriesProvider);
     final selected = liveCategoryId(categoriesAsync, _categoryId);
-    final amount = _result ?? Decimal.zero;
+    final amount = (_result ?? Decimal.zero).toDouble();
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -266,7 +255,7 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
         children: [
           CategoryStepHeader(
             title:
-                'Expense · ${formatAmountMoney(amount, kBaseCurrency)} · '
+                'Expense · ${formatMoney(amount, kBaseCurrency)} · '
                 '${dateLabel(_date)}',
             onBack: _saving ? null : () => _goToStep(0),
           ),

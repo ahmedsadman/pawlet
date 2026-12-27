@@ -47,6 +47,19 @@ void main() {
       expect(formatNumber(0), '0.00');
       expect(formatNumber(1000000), '1,000,000.00');
     });
+
+    test('returns exponent form ungrouped from 1e21 instead of throwing', () {
+      expect(formatNumber(1e21), '1e+21');
+      expect(formatNumber(-1e21), '-1e+21');
+    });
+  });
+
+  group('groupDigits', () {
+    test('groups the integer part and keeps the fraction as written', () {
+      expect(groupDigits('1234567'), '1,234,567');
+      expect(groupDigits('1234.5'), '1,234.5');
+      expect(groupDigits('60.'), '60.');
+    });
   });
 
   group('formatCompact', () {

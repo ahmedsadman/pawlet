@@ -286,14 +286,7 @@ void main() {
     await openSheet(tester, repo: _FakeRepo());
     await typeAmount(tester, '60*2');
     await openNote(tester);
-    await tester.tap(
-      find
-          .ancestor(
-            of: find.byType(AmountDisplay),
-            matching: find.byType(InkWell),
-          )
-          .first,
-    );
+    await tester.tap(find.byType(AmountDisplay));
     await tester.pumpAndSettle();
     expect(find.byType(AmountKeypad), findsOneWidget);
     expect(noteField(), findsNothing);
