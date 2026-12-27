@@ -1,16 +1,21 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../models/finance/transaction.dart';
 import '../../../state/finance_providers.dart';
 import '../../../state/providers.dart';
+import '../../../utils/amount_expression.dart';
 import '../../../utils/currency_format.dart';
 import '../../../utils/time_format.dart';
 import '../categories/category_editor_sheet.dart';
 import '../categories/category_selection.dart';
 import '../categories/category_step.dart';
 import '../keyboard_inset.dart';
+import 'amount_display.dart';
+import 'amount_keypad.dart';
+import 'filter_pill_style.dart';
+import 'note_pill.dart';
 
 /// Opens the "add manual transaction" bottom sheet. Resolves to `true` when a
 /// transaction was added (so the caller can refresh), otherwise null.
@@ -24,7 +29,9 @@ Future<bool?> showAddTransactionSheet(BuildContext context) {
 }
 
 /// Manual transaction form rendered inside a bottom sheet, in two steps.
-/// Step 1 collects type, amount, note and date; income saves from there.
+/// Step 1 collects type, amount (calculator keypad), note and date; income
+/// saves from there. The note is a pill; tapping it swaps the keypad for the
+/// system keyboard (note mode), so the two are never shown together.
 /// Expenses continue to step 2 to pick a category and optionally mark the row
 /// as a transfer. Manual entries have no backing SMS and no bank.
 class _AddTransactionSheet extends ConsumerStatefulWidget {
@@ -36,9 +43,9 @@ class _AddTransactionSheet extends ConsumerStatefulWidget {
 }
 
 class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
-  final _amount = TextEditingController();
   final _note = TextEditingController();
-  final _amountFocus = FocusNode();
+  String _input = '';
+  bool _noteMode = false;
   int _step = 0;
   int? _categoryId;
   late bool _transfer;
@@ -51,22 +58,20 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
     super.initState();
     _date = DateTime.now();
     _transfer = ref.read(settingsRepositoryProvider).manualTransferDefault;
-    _amount.addListener(() => setState(() {}));
-    // Defer raising the keyboard until the open animation has settled. Focusing
-    // during the slide-in (with isScrollControlled) forces the sheet to
-    // re-layout for the growing keyboard inset every frame, which janks the
-    // open. Waiting past the sheet's enter duration keeps the open smooth.
-    Future.delayed(const Duration(milliseconds: 250), () {
-      if (mounted) _amountFocus.requestFocus();
-    });
   }
 
   @override
   void dispose() {
-    _amount.dispose();
     _note.dispose();
-    _amountFocus.dispose();
     super.dispose();
+  }
+
+  void _onKey(String key) =>
+      setState(() => _input = applyAmountKey(_input, key));
+
+  void _setNoteMode(bool on) {
+    if (!on) FocusScope.of(context).unfocus();
+    setState(() => _noteMode = on);
   }
 
   Future<void> _pickDate() async {
@@ -90,14 +95,19 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
     }
   }
 
+  Decimal? get _result => evaluateAmount(_input);
+
   bool get _amountValid {
-    final v = double.tryParse(_amount.text.trim());
-    return v != null && v > 0;
+    final v = _result;
+    return v != null && v > Decimal.zero;
   }
 
   void _goToStep(int step) {
     FocusScope.of(context).unfocus();
-    setState(() => _step = step);
+    setState(() {
+      _step = step;
+      _noteMode = false;
+    });
   }
 
   Future<void> _addCategory() async {
@@ -112,7 +122,7 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
       await ref
           .read(financeRepositoryProvider)
           .insertManualTransaction(
-            amount: _amount.text.trim(),
+            amount: amountToStorage(_result!),
             type: isExpense && _transfer ? TxType.transfer : _type,
             date: _date,
             categoryId: isExpense ? categoryId : null,
@@ -183,49 +193,8 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
             selected: {_type},
             onSelectionChanged: (s) => setState(() => _type = s.first),
           ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _amount,
-            focusNode: _amountFocus,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [
-              // Digits with at most one decimal point (rejects e.g. "5.0.0").
-              TextInputFormatter.withFunction((oldValue, newValue) {
-                final t = newValue.text;
-                if (t.isEmpty || RegExp(r'^\d*\.?\d*$').hasMatch(t)) {
-                  return newValue;
-                }
-                return oldValue;
-              }),
-            ],
-            decoration: const InputDecoration(
-              labelText: 'Amount',
-              border: OutlineInputBorder(),
-              hintText: 'e.g. 500.00',
-            ),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _note,
-            maxLength: kNoteMaxLength,
-            decoration: const InputDecoration(
-              labelText: 'Note (optional)',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          Row(
-            children: [
-              const Icon(Icons.calendar_today, size: 16),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(dateLabel(_date), style: theme.textTheme.bodyLarge),
-              ),
-              TextButton(
-                onPressed: _pickDate,
-                child: const Text('Change date'),
-              ),
-            ],
-          ),
+          const SizedBox(height: 4),
+          if (_noteMode) ..._noteModeBody() else ..._keypadBody(theme),
           const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
@@ -241,10 +210,56 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
     );
   }
 
+  List<Widget> _keypadBody(ThemeData theme) => [
+    AmountDisplay(input: _input, currency: kBaseCurrency),
+    AmountKeypad(onKey: _onKey),
+    const SizedBox(height: 10),
+    Row(
+      children: [
+        OutlinedButton.icon(
+          style: filterPillStyle(
+            theme,
+            foreground: theme.colorScheme.onSurface,
+          ),
+          onPressed: _pickDate,
+          icon: const Icon(Icons.calendar_today),
+          label: Text(dateLabel(_date)),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: NotePill(note: _note.text, onTap: () => _setNoteMode(true)),
+        ),
+      ],
+    ),
+  ];
+
+  List<Widget> _noteModeBody() => [
+    const SizedBox(height: 12),
+    AmountSummaryRow(
+      input: _input,
+      currency: kBaseCurrency,
+      onTap: () => _setNoteMode(false),
+    ),
+    const SizedBox(height: 12),
+    TextField(
+      controller: _note,
+      autofocus: true,
+      maxLength: kNoteMaxLength,
+      keyboardType: TextInputType.text,
+      maxLines: null,
+      textInputAction: TextInputAction.done,
+      onSubmitted: (_) => _setNoteMode(false),
+      decoration: const InputDecoration(
+        labelText: 'Note (optional)',
+        border: OutlineInputBorder(),
+      ),
+    ),
+  ];
+
   Widget _stepTwo(ThemeData theme) {
     final categoriesAsync = ref.watch(categoriesProvider);
     final selected = liveCategoryId(categoriesAsync, _categoryId);
-    final amount = double.tryParse(_amount.text.trim()) ?? 0;
+    final amount = (_result ?? Decimal.zero).toDouble();
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,

@@ -49,6 +49,12 @@ The + button on Home opens a two-step sheet (`lib/ui/widgets/finance/transaction
 No bank is needed.
 
 1. Income or Expense, amount, optional note, date. Income saves right here.
+   The amount is typed on a calculator keypad (`lib/ui/widgets/finance/amount_keypad.dart`), not
+   the phone keyboard: `+ − × ÷` work with the usual precedence, the expression shows above its
+   live result, and the result is what gets saved (rules in `lib/utils/amount_expression.dart`).
+   Date and note sit under the keypad as small pills. Tapping the note pill hides the keypad and
+   opens the phone keyboard for the note; the keyboard's done key, or tapping the one-line amount,
+   brings the keypad back.
 2. For expenses: pick a category from the grid, and optionally switch on **Mark as transfer**,
    which keeps the entry out of income and expense totals. Use it for spending cash that an ATM withdrawal
    already counted. The switch remembers its last position.

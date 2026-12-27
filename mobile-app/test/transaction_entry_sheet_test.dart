@@ -9,6 +9,9 @@ import 'package:pawlet/models/finance/transaction.dart';
 import 'package:pawlet/state/finance_providers.dart';
 import 'package:pawlet/state/providers.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
+import 'package:pawlet/ui/widgets/finance/amount_display.dart';
+import 'package:pawlet/ui/widgets/finance/amount_keypad.dart';
+import 'package:pawlet/ui/widgets/finance/note_pill.dart';
 import 'package:pawlet/ui/widgets/finance/transaction_entry_sheet.dart';
 import 'package:pawlet/theme/category_palette.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -117,29 +120,56 @@ void main() {
 
   Finder button(String label) => find.widgetWithText(FilledButton, label);
 
-  Future<void> enterAmount(WidgetTester tester, String v) async {
-    await tester.enterText(find.widgetWithText(TextField, 'Amount'), v);
+  /// Taps keypad keys; `<` is backspace.
+  Future<void> typeAmount(WidgetTester tester, String keys) async {
+    for (final c in keys.split('')) {
+      final id = c == '<' ? 'back' : c;
+      await tester.tap(find.byKey(ValueKey('amount-key-$id')));
+    }
     await tester.pump();
   }
 
+  Finder noteField() => find.widgetWithText(TextField, 'Note (optional)');
+
+  Future<void> openNote(WidgetTester tester) async {
+    await tester.tap(find.byType(NotePill));
+    await tester.pumpAndSettle();
+  }
+
+  /// Opens note mode, types [text] and leaves with the keyboard's done key.
+  Future<void> enterNote(WidgetTester tester, String text) async {
+    await openNote(tester);
+    await tester.enterText(noteField(), text);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+  }
+
   Future<void> toStepTwo(WidgetTester tester) async {
-    await enterAmount(tester, '450');
+    await typeAmount(tester, '450');
     await tester.tap(button('Select Category →'));
     await tester.pumpAndSettle();
   }
 
-  testWidgets('step 1 shows Income/Expense, amount, note counter, date, CTA', (
+  testWidgets('step 1 shows Income/Expense, keypad, date and note pills, CTA', (
     tester,
   ) async {
     await openSheet(tester, repo: _FakeRepo());
     expect(find.text('Income'), findsOneWidget);
     expect(find.text('Expense'), findsOneWidget);
     expect(find.text('Transfer'), findsNothing);
-    expect(find.text('Amount'), findsOneWidget);
-    expect(find.text('0/100'), findsOneWidget);
+    expect(find.byType(AmountKeypad), findsOneWidget);
+    expect(find.text('Add note'), findsOneWidget);
     expect(find.text('Today'), findsOneWidget);
-    expect(find.text('Change date'), findsOneWidget);
+    expect(find.text('Change date'), findsNothing);
+    expect(find.widgetWithText(TextField, 'Amount'), findsNothing);
     expect(button('Select Category →'), findsOneWidget);
+  });
+
+  testWidgets('opens without raising the keyboard', (tester) async {
+    await openSheet(tester, repo: _FakeRepo());
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
   });
 
   testWidgets('Select Category is disabled until amount is valid', (
@@ -148,10 +178,79 @@ void main() {
     await openSheet(tester, repo: _FakeRepo());
     FilledButton cta() => tester.widget(button('Select Category →'));
     expect(cta().onPressed, isNull);
-    await enterAmount(tester, '0');
+    await typeAmount(tester, '0');
     expect(cta().onPressed, isNull);
-    await enterAmount(tester, '12.5');
+    await typeAmount(tester, '<12.5');
     expect(cta().onPressed, isNotNull);
+    await typeAmount(tester, '<<<<5-9'); // negative
+    expect(cta().onPressed, isNull);
+    await typeAmount(tester, '<<<5/0'); // division by zero
+    expect(cta().onPressed, isNull);
+  });
+
+  testWidgets(
+    'shows the expression with its live result and saves the result',
+    (tester) async {
+      final repo = _FakeRepo();
+      await openSheet(tester, repo: repo);
+      await tester.tap(find.text('Income'));
+      await tester.pump();
+      await typeAmount(tester, '60*2');
+      expect(find.text('60 × 2'), findsOneWidget);
+      expect(find.text('120'), findsOneWidget);
+      await tester.tap(button('Add Transaction'));
+      await tester.pumpAndSettle();
+      expect(repo.calls.single.amount, '120');
+    },
+  );
+
+  testWidgets('a decimal sum saves exactly', (tester) async {
+    final repo = _FakeRepo();
+    await openSheet(tester, repo: repo);
+    await tester.tap(find.text('Income'));
+    await tester.pump();
+    await typeAmount(tester, '0.1+0.2');
+    await tester.tap(button('Add Transaction'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.single.amount, '0.3');
+  });
+
+  testWidgets('note mode swaps the keypad for the keyboard and back', (
+    tester,
+  ) async {
+    await openSheet(tester, repo: _FakeRepo());
+    await openNote(tester);
+    expect(find.byType(AmountKeypad), findsNothing);
+    expect(noteField(), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.enterText(noteField(), 'lunch');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.byType(AmountKeypad), findsOneWidget);
+    expect(noteField(), findsNothing);
+    expect(
+      find.descendant(of: find.byType(NotePill), matching: find.text('lunch')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('tapping the amount row leaves note mode', (tester) async {
+    await openSheet(tester, repo: _FakeRepo());
+    await typeAmount(tester, '60*2');
+    await openNote(tester);
+    expect(find.text('120'), findsOneWidget);
+    await tester.tap(find.byType(AmountSummaryRow));
+    await tester.pumpAndSettle();
+    expect(find.byType(AmountKeypad), findsOneWidget);
+    expect(noteField(), findsNothing);
+  });
+
+  testWidgets('step 2 header shows the result', (tester) async {
+    await openSheet(tester, repo: _FakeRepo());
+    await typeAmount(tester, '60*2');
+    await tester.tap(button('Select Category →'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Expense · 120.00 BDT · Today'), findsOneWidget);
   });
 
   testWidgets('income saves directly with no category and no transfer switch', (
@@ -161,7 +260,7 @@ void main() {
     await openSheet(tester, repo: repo);
     await tester.tap(find.text('Income'));
     await tester.pump();
-    await enterAmount(tester, '100');
+    await typeAmount(tester, '100');
     expect(find.text('Mark as transfer'), findsNothing);
     expect(find.byType(Switch), findsNothing);
     await tester.tap(button('Add Transaction'));
@@ -191,10 +290,7 @@ void main() {
 
   testWidgets('back from step 2 keeps amount and note', (tester) async {
     await openSheet(tester, repo: _FakeRepo());
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Note (optional)'),
-      'lunch',
-    );
+    await enterNote(tester, 'lunch');
     await toStepTwo(tester);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
@@ -228,10 +324,8 @@ void main() {
 
   testWidgets('note longer than 100 chars cannot be entered', (tester) async {
     await openSheet(tester, repo: _FakeRepo());
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Note (optional)'),
-      'a' * 120,
-    );
+    await openNote(tester);
+    await tester.enterText(noteField(), 'a' * 120);
     await tester.pump();
     expect(find.text('100/100'), findsOneWidget);
   });
@@ -241,11 +335,8 @@ void main() {
     await openSheet(tester, repo: repo);
     await tester.tap(find.text('Income'));
     await tester.pump();
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Note (optional)'),
-      '   ',
-    );
-    await enterAmount(tester, '5');
+    await enterNote(tester, '   ');
+    await typeAmount(tester, '5');
     await tester.tap(button('Add Transaction'));
     await tester.pumpAndSettle();
     expect(repo.calls.single.note, isNull);
@@ -281,7 +372,7 @@ void main() {
     await openSheet(tester, repo: _FakeRepo(fail: true));
     await tester.tap(find.text('Income'));
     await tester.pump();
-    await enterAmount(tester, '10');
+    await typeAmount(tester, '10');
     await tester.tap(button('Add Transaction'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Could not add transaction'), findsOneWidget);
@@ -335,7 +426,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.5;
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     await openSheet(tester, repo: _FakeRepo());
-    await enterAmount(tester, '450');
+    await typeAmount(tester, '450');
     await tester.ensureVisible(button('Select Category →'));
     await tester.tap(button('Select Category →'));
     await tester.pumpAndSettle();
@@ -343,6 +434,20 @@ void main() {
     // Step 2 scrolls, so the switch and button stay reachable.
     await tester.ensureVisible(button('Add Transaction'));
     expect(find.text('Mark as transfer'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('step 1 with the keypad does not overflow on a small screen '
+      'with large text', (tester) async {
+    tester.view.physicalSize = const Size(360, 560);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await openSheet(tester, repo: _FakeRepo());
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(button('Select Category →'));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 }
