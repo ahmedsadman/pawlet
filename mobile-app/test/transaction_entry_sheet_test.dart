@@ -204,6 +204,20 @@ void main() {
     },
   );
 
+  testWidgets('a huge amount does not crash and cannot be saved', (
+    tester,
+  ) async {
+    await openSheet(tester, repo: _FakeRepo());
+    await typeAmount(tester, '9' * 24);
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.widget<FilledButton>(button('Select Category →')).onPressed,
+      isNull,
+    );
+    await openNote(tester);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a decimal sum saves exactly', (tester) async {
     final repo = _FakeRepo();
     await openSheet(tester, repo: repo);

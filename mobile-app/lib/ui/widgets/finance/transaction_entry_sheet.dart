@@ -97,10 +97,7 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
 
   Decimal? get _result => evaluateAmount(_input);
 
-  bool get _amountValid {
-    final v = _result;
-    return v != null && v > Decimal.zero;
-  }
+  bool get _amountValid => isSavableAmount(_result);
 
   void _goToStep(int step) {
     FocusScope.of(context).unfocus();
@@ -259,7 +256,7 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
   Widget _stepTwo(ThemeData theme) {
     final categoriesAsync = ref.watch(categoriesProvider);
     final selected = liveCategoryId(categoriesAsync, _categoryId);
-    final amount = (_result ?? Decimal.zero).toDouble();
+    final amount = _result ?? Decimal.zero;
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -267,7 +264,7 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
         children: [
           CategoryStepHeader(
             title:
-                'Expense · ${formatMoney(amount, kBaseCurrency)} · '
+                'Expense · ${formatAmountMoney(amount, kBaseCurrency)} · '
                 '${dateLabel(_date)}',
             onBack: _saving ? null : () => _goToStep(0),
           ),

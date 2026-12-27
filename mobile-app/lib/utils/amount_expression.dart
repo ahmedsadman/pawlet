@@ -15,6 +15,16 @@ const String kAmountKeyBackspace = 'back';
 /// Longest input the keypad builds, so the display never has to fit more.
 const int kMaxAmountInputLength = 24;
 
+/// Results at or above this can't be saved: the rest of the app formats
+/// amounts through `double`, which loses precision (and breaks formatting
+/// from 1e21) for larger values.
+final Decimal kMaxSavableAmount = Decimal.parse('1000000000000000');
+
+/// Whether [value] can be saved as a transaction amount: positive and below
+/// [kMaxSavableAmount].
+bool isSavableAmount(Decimal? value) =>
+    value != null && value > Decimal.zero && value < kMaxSavableAmount;
+
 const _operators = {'+', '-', '*', '/'};
 const _glyphs = {'+': '+', '-': '−', '*': '×', '/': '÷'};
 
@@ -99,14 +109,20 @@ Decimal? evaluateAmount(String input) {
   }
   if (s.isEmpty) return null;
   final tokens = _tokens(s);
+  // Keypad input never has an empty operand, but a stored amount such as
+  // `-50` would; treat it as not computable rather than throwing.
+  final numbers = [
+    for (var i = 0; i < tokens.length; i += 2) Decimal.tryParse(tokens[i]),
+  ];
+  if (numbers.contains(null)) return null;
 
   var total = Decimal.zero;
   var sign = Decimal.one;
-  var num = Decimal.parse(tokens[0]);
+  var num = numbers[0]!;
   var den = Decimal.one;
   for (var i = 1; i < tokens.length; i += 2) {
     final op = tokens[i];
-    final value = Decimal.parse(tokens[i + 1]);
+    final value = numbers[(i + 1) ~/ 2]!;
     switch (op) {
       case '*':
         num *= value;
@@ -129,10 +145,11 @@ Decimal? evaluateAmount(String input) {
 String amountToStorage(Decimal value) => value.round(scale: 2).toString();
 
 /// A stored amount as keypad input: rounded to 2 places with trailing zeros
-/// trimmed (`350.00` -> `350`). Empty when [stored] is not a number.
+/// trimmed (`350.00` -> `350`). Empty when [stored] is not a number or is
+/// negative (a leading `-` would read as an operator).
 String normalizeStoredAmount(String stored) {
   final value = Decimal.tryParse(stored.trim());
-  return value == null ? '' : amountToStorage(value);
+  return value == null || value < Decimal.zero ? '' : amountToStorage(value);
 }
 
 String _groupNumber(String number) {
@@ -149,6 +166,14 @@ String formatAmountExpression(String input) {
       _isOperator(t) ? _glyphs[t]! : _groupNumber(t),
   ];
   return parts.where((p) => p.isNotEmpty).join(' ');
+}
+
+/// [value] with two decimals and [currency], computed on the `Decimal` so huge
+/// values format correctly: `1,234.50 BDT`.
+String formatAmountMoney(Decimal value, String currency) {
+  final negative = value < Decimal.zero;
+  final fixed = value.abs().toStringAsFixed(2);
+  return '${negative ? '-' : ''}${_groupNumber(fixed)} $currency';
 }
 
 /// [value] for display: grouped, with 2 decimals only when the fraction is

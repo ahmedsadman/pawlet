@@ -142,16 +142,32 @@ class AmountSummaryRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                _bigText(input),
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.onSurface,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        _bigText(input),
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        currency,
+                        style: TextStyle(fontSize: 11, color: f.subtext0),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(width: 4),
-              Text(currency, style: TextStyle(fontSize: 11, color: f.subtext0)),
             ],
           ),
         ),
