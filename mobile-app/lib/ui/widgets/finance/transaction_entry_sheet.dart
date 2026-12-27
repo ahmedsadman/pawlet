@@ -232,13 +232,14 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
   ];
 
   List<Widget> _noteModeBody() => [
-    const SizedBox(height: 12),
-    AmountSummaryRow(
-      input: _input,
-      currency: kBaseCurrency,
+    // Same readout as above the keypad, so only the keypad/keyboard swaps;
+    // tapping it brings the keypad back.
+    InkWell(
+      borderRadius: BorderRadius.circular(12),
       onTap: () => _setNoteMode(false),
+      child: AmountDisplay(input: _input, currency: kBaseCurrency),
     ),
-    const SizedBox(height: 12),
+    const SizedBox(height: 4),
     TextField(
       controller: _note,
       autofocus: true,

@@ -269,12 +269,31 @@ void main() {
     );
   });
 
-  testWidgets('tapping the amount row leaves note mode', (tester) async {
+  testWidgets('note mode keeps the same amount readout as the keypad screen', (
+    tester,
+  ) async {
+    await openSheet(tester, repo: _FakeRepo());
+    await typeAmount(tester, '60*2');
+    final height = tester.getSize(find.byType(AmountDisplay)).height;
+    await openNote(tester);
+    expect(find.byType(AmountDisplay), findsOneWidget);
+    expect(find.text('60 × 2'), findsOneWidget);
+    expect(find.text('120'), findsOneWidget);
+    expect(tester.getSize(find.byType(AmountDisplay)).height, height);
+  });
+
+  testWidgets('tapping the amount leaves note mode', (tester) async {
     await openSheet(tester, repo: _FakeRepo());
     await typeAmount(tester, '60*2');
     await openNote(tester);
-    expect(find.text('120'), findsOneWidget);
-    await tester.tap(find.byType(AmountSummaryRow));
+    await tester.tap(
+      find
+          .ancestor(
+            of: find.byType(AmountDisplay),
+            matching: find.byType(InkWell),
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
     expect(find.byType(AmountKeypad), findsOneWidget);
     expect(noteField(), findsNothing);

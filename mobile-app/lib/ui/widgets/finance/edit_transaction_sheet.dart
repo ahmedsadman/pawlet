@@ -211,12 +211,14 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
             const SizedBox(height: 8),
           ],
           if (_noteMode) ...[
-            AmountSummaryRow(
-              input: _input,
-              currency: currency,
+            // Same readout as above the keypad, so only the keypad/keyboard
+            // swaps; tapping it brings the keypad back.
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
               onTap: () => _leaveNoteMode(openKeypad: true),
+              child: AmountDisplay(input: _input, currency: currency),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 4),
             TextField(
               controller: _note,
               autofocus: true,

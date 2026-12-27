@@ -1414,12 +1414,20 @@ void main() {
       expect(find.byType(AmountKeypad), findsOneWidget);
     });
 
-    testWidgets('tapping the amount row in note mode opens the keypad', (
+    testWidgets('tapping the amount in note mode opens the keypad', (
       tester,
     ) async {
       await openCategorized(tester);
       await _openNote(tester);
-      await tester.tap(find.byType(AmountSummaryRow));
+      expect(find.text('Tap to change amount'), findsNothing);
+      await tester.tap(
+        find
+            .ancestor(
+              of: find.byType(AmountDisplay),
+              matching: find.byType(InkWell),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
       expect(find.byType(AmountKeypad), findsOneWidget);
       expect(_noteField(), findsNothing);
