@@ -243,6 +243,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
               ),
             const SizedBox(height: 12),
             SegmentedButton<TxType>(
+              expandedInsets: EdgeInsets.zero,
               segments: [
                 for (final t in TxType.values)
                   ButtonSegment(value: t, label: Text(_typeLabel(t))),

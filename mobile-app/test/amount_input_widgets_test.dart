@@ -46,6 +46,15 @@ void main() {
     expect(find.text('60 ×'), findsNothing);
   });
 
+  testWidgets('display keeps its height when an operator appears', (
+    tester,
+  ) async {
+    await _pump(tester, const AmountDisplay(input: '60', currency: 'BDT'));
+    final before = tester.getSize(find.byType(AmountDisplay)).height;
+    await _pump(tester, const AmountDisplay(input: '60+', currency: 'BDT'));
+    expect(tester.getSize(find.byType(AmountDisplay)).height, before);
+  });
+
   testWidgets('display shows a dash on division by zero', (tester) async {
     await _pump(tester, const AmountDisplay(input: '5/0', currency: 'BDT'));
     expect(find.text('—'), findsOneWidget);
