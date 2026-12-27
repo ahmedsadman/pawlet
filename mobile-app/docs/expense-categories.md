@@ -27,11 +27,15 @@ The bottom bar is Home (formerly Finance), Stats, Messages, Settings.
   (`lib/ui/widgets/finance/edit_transaction_sheet.dart`). Like the add sheet it has two steps:
   amount, note and type first (the note is editable on every row, SMS ones included), then, for rows that can carry a category, a category grid (tap the
   selected cell to clear it; "+ New" creates one on the spot).
+  The amount opens as a card; tapping it shows the same calculator keypad as the add sheet. The
+  first digit typed replaces the saved amount, while an operator continues from it (`+ 40` on 350
+  gives 390). An amount that ends up as the same number is saved unchanged. The note is a pill,
+  like on the add sheet, and the bank (when there is one) is a read-only line above the amount.
 - A row can carry a category only if it is an expense, or a manual entry with no bank marked as a
   transfer. Anything that stops being categorizable loses its category in the same write:
   changing it to income, changing an SMS row to transfer, automatic pairing and an accepted
   pairing review (see [Matching](matching.md), [Pairing Review](pairing-review.md)).
-  SMS rows with no known bank still show the sender as "Bank" in the edit sheet.
+  SMS rows with no known bank show the sender on the edit sheet's bank line.
 
 ## Stats tab
 
