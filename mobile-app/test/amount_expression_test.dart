@@ -105,6 +105,10 @@ void main() {
     test('accepts a trailing dot', () {
       expect(evaluateAmount('60.'), d('60'));
     });
+
+    test('is null instead of throwing for a leading minus', () {
+      expect(evaluateAmount('-50'), isNull);
+    });
   });
 
   group('formatting', () {
@@ -117,6 +121,7 @@ void main() {
       expect(normalizeStoredAmount('350.00'), '350');
       expect(normalizeStoredAmount('1234.567'), '1234.57');
       expect(normalizeStoredAmount('abc'), '');
+      expect(normalizeStoredAmount('-50'), '');
     });
 
     test('formatAmountExpression groups numbers as typed', () {
@@ -133,6 +138,22 @@ void main() {
       expect(formatAmountValue(d('12.5')), '12.50');
       expect(formatAmountValue(d('-20')), '−20');
       expect(formatAmountValue(d('1234567.8')), '1,234,567.80');
+    });
+
+    test('formatAmountMoney uses two decimals and the currency', () {
+      expect(formatAmountMoney(d('120'), 'BDT'), '120.00 BDT');
+      expect(
+        formatAmountMoney(d('999999999999999999999999'), 'BDT'),
+        '999,999,999,999,999,999,999,999.00 BDT',
+      );
+    });
+
+    test('isSavableAmount needs a positive result below the cap', () {
+      expect(isSavableAmount(d('0.01')), isTrue);
+      expect(isSavableAmount(d('0')), isFalse);
+      expect(isSavableAmount(d('-1')), isFalse);
+      expect(isSavableAmount(null), isFalse);
+      expect(isSavableAmount(kMaxSavableAmount), isFalse);
     });
 
     test('hasAmountOperator', () {

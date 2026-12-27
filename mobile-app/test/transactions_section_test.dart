@@ -1351,6 +1351,27 @@ void main() {
       expect(_button(tester, 'Save').onPressed, isNotNull);
     });
 
+    testWidgets('a huge typed amount does not crash and cannot be saved', (
+      tester,
+    ) async {
+      await openCategorized(tester);
+      await _openKeypad(tester);
+      await _typeKeys(tester, '9' * 24);
+      expect(tester.takeException(), isNull);
+      expect(_button(tester, 'Select Category →').onPressed, isNull);
+    });
+
+    testWidgets('a negative stored amount opens without crashing and is kept '
+        'when untouched', (tester) async {
+      final repo = await _pumpEdit(tester, income('-50'));
+      await tester.longPress(find.text('EBL'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await _tapButton(tester, 'Save');
+      expect(find.byType(EditTransactionSheet), findsNothing);
+      expect(repo.calls, isEmpty);
+    });
+
     testWidgets('the Currently row hides while the keypad is open', (
       tester,
     ) async {

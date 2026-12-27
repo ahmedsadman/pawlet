@@ -6,7 +6,6 @@ import '../../../models/finance/transaction.dart';
 import '../../../state/finance_providers.dart';
 import '../../../theme/catppuccin_theme.dart';
 import '../../../utils/amount_expression.dart';
-import '../../../utils/currency_format.dart';
 import '../../../utils/time_format.dart';
 import '../categories/category_avatar.dart';
 import '../categories/category_editor_sheet.dart';
@@ -102,11 +101,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
       _result ==
           evaluateAmount(normalizeStoredAmount(widget.tx.normalizedAmount));
 
-  bool get _amountValid {
-    if (_unchanged) return true;
-    final v = _result;
-    return v != null && v > Decimal.zero;
-  }
+  bool get _amountValid => _unchanged || isSavableAmount(_result);
 
   String get _amountToSave =>
       _unchanged ? widget.tx.normalizedAmount : amountToStorage(_result!);
@@ -309,9 +304,8 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
   Widget _stepTwo(ThemeData theme) {
     final categoriesAsync = ref.watch(categoriesProvider);
     final amount =
-        (_unchanged ? Decimal.tryParse(widget.tx.normalizedAmount) : _result)
-            ?.toDouble() ??
-        0;
+        (_unchanged ? Decimal.tryParse(widget.tx.normalizedAmount) : _result) ??
+        Decimal.zero;
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -320,7 +314,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
           CategoryStepHeader(
             title:
                 '${_typeLabel(_type)} · '
-                '${formatMoney(amount, widget.tx.normalizedCurrency)} · '
+                '${formatAmountMoney(amount, widget.tx.normalizedCurrency)} · '
                 '${dateLabel(widget.tx.date)}',
             onBack: () => _goToStep(0),
           ),

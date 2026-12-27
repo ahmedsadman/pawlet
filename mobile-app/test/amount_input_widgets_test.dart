@@ -93,6 +93,19 @@ void main() {
     expect(taps, 1);
   });
 
+  testWidgets('a long input in the summary row does not overflow', (
+    tester,
+  ) async {
+    _narrow(tester);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await _pump(
+      tester,
+      AmountSummaryRow(input: '9' * 24, currency: 'BDT', onTap: () {}),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('note pill truncates a 100-char note on one line', (
     tester,
   ) async {
