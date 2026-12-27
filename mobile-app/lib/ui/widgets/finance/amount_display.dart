@@ -15,6 +15,8 @@ String _bigText(String input) {
 
 /// Right-aligned amount readout for the calculator keypad: the expression
 /// (once it has an operator) above the large live result, with the currency.
+/// The expression line's space is reserved even when empty, so the readout's
+/// height never changes while typing.
 /// The result is neutral text for every transaction type.
 ///
 /// With [onTap] it becomes a tappable card (Edit's "tap to change amount"),
@@ -55,13 +57,14 @@ class AmountDisplay extends StatelessWidget {
                 Text(hint!, style: TextStyle(fontSize: 12, color: f.overlay1)),
               ],
             ),
-          if (hasAmountOperator(input))
-            Text(
-              formatAmountExpression(input),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 16, color: f.subtext0),
-            ),
+          // Always laid out (blank without an operator) so the first operator
+          // doesn't grow the sheet.
+          Text(
+            hasAmountOperator(input) ? formatAmountExpression(input) : ' ',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 16, color: f.subtext0),
+          ),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerRight,

@@ -165,6 +165,27 @@ void main() {
     expect(button('Select Category →'), findsOneWidget);
   });
 
+  testWidgets('the Income/Expense toggle spans the sheet width', (
+    tester,
+  ) async {
+    await openSheet(tester, repo: _FakeRepo());
+    expect(
+      tester.getSize(find.byType(SegmentedButton<TxType>)).width,
+      tester.getSize(button('Select Category →')).width,
+    );
+  });
+
+  testWidgets('the sheet does not grow when an operator is typed', (
+    tester,
+  ) async {
+    await openSheet(tester, repo: _FakeRepo());
+    await typeAmount(tester, '60');
+    final top = tester.getTopLeft(find.text('Add transaction')).dy;
+    await typeAmount(tester, '+');
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Add transaction')).dy, top);
+  });
+
   testWidgets('opens without raising the keyboard', (tester) async {
     await openSheet(tester, repo: _FakeRepo());
     await tester.pump(const Duration(milliseconds: 500));

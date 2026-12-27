@@ -662,7 +662,10 @@ void main() {
     await _openKeypad(tester);
     await _typeKeys(tester, '31');
     // The loading spinner never settles, so pump a fixed duration.
-    await tester.tap(find.widgetWithText(FilledButton, 'Select Category →'));
+    final next = find.widgetWithText(FilledButton, 'Select Category →');
+    await tester.ensureVisible(next);
+    await tester.pump();
+    await tester.tap(next);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -1290,6 +1293,16 @@ void main() {
       await tester.pumpAndSettle();
       return repo;
     }
+
+    testWidgets('the type toggle spans the sheet width', (tester) async {
+      await openCategorized(tester);
+      expect(
+        tester.getSize(find.byType(SegmentedButton<TxType>)).width,
+        tester
+            .getSize(find.widgetWithText(FilledButton, 'Select Category →'))
+            .width,
+      );
+    });
 
     testWidgets('the first digit replaces the saved amount', (tester) async {
       await openCategorized(tester);

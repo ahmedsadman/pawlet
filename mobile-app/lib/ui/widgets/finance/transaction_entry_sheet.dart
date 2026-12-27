@@ -183,6 +183,7 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
           Text('Add transaction', style: theme.textTheme.titleMedium),
           const SizedBox(height: 16),
           SegmentedButton<TxType>(
+            expandedInsets: EdgeInsets.zero,
             segments: const [
               ButtonSegment(value: TxType.income, label: Text('Income')),
               ButtonSegment(value: TxType.expense, label: Text('Expense')),
