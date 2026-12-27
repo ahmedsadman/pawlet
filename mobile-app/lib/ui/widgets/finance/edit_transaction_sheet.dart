@@ -1,8 +1,11 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../models/finance/transaction.dart';
 import '../../../state/finance_providers.dart';
+import '../../../theme/catppuccin_theme.dart';
+import '../../../utils/amount_expression.dart';
 import '../../../utils/currency_format.dart';
 import '../../../utils/time_format.dart';
 import '../categories/category_avatar.dart';
@@ -10,6 +13,9 @@ import '../categories/category_editor_sheet.dart';
 import '../categories/category_selection.dart';
 import '../categories/category_step.dart';
 import '../keyboard_inset.dart';
+import 'amount_display.dart';
+import 'amount_keypad.dart';
+import 'note_pill.dart';
 
 /// What the edit sheet pops with.
 typedef EditTransactionResult = ({
@@ -22,7 +28,11 @@ typedef EditTransactionResult = ({
 /// Bottom sheet to edit a transaction's amount, type, category and note, in two
 /// steps like the add sheet. Step 1 holds amount, note and type; rows that can
 /// carry a category continue to step 2 to pick it, others save from step 1. The
-/// bank, when there is one, is read-only.
+/// bank, when there is one, is a read-only line.
+///
+/// The amount opens as a card; tapping it shows the calculator keypad, whose
+/// first digit replaces the saved amount while an operator continues from it.
+/// The note is a pill that swaps in the system keyboard (note mode).
 class EditTransactionSheet extends ConsumerStatefulWidget {
   const EditTransactionSheet({required this.tx, super.key});
 
@@ -34,30 +44,72 @@ class EditTransactionSheet extends ConsumerStatefulWidget {
 }
 
 class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
-  late final TextEditingController _amount;
   late final TextEditingController _note;
   late TxType _type;
   int? _categoryId;
-  String? _error;
   int _step = 0;
+
+  /// Keypad input, starting from the saved amount rounded to 2 places.
+  late String _input;
+
+  /// Whether the keypad has been opened; once it has, step 1 stays on it.
+  bool _keypadOpen = false;
+
+  /// The next digit or `.` replaces the saved amount (first keypress only).
+  bool _replacePending = true;
+
+  /// Whether any keypad key was pressed.
+  bool _touched = false;
+  bool _noteMode = false;
 
   @override
   void initState() {
     super.initState();
-    _amount = TextEditingController(text: widget.tx.normalizedAmount);
+    _input = normalizeStoredAmount(widget.tx.normalizedAmount);
     _note = TextEditingController(text: widget.tx.note);
     _type = widget.tx.type;
     _categoryId = widget.tx.categoryId;
-    // No auto-focus: the sheet is mostly used to pick a category, so the
-    // keyboard only opens when the user taps the amount field.
+    // No auto-focus and no keypad: the sheet is mostly used to pick a
+    // category, so the keypad only opens when the user taps the amount.
   }
 
   @override
   void dispose() {
-    _amount.dispose();
     _note.dispose();
     super.dispose();
   }
+
+  void _onKey(String key) => setState(() {
+    _input = applyAmountKey(_input, key, replace: _replacePending);
+    _replacePending = false;
+    _touched = true;
+  });
+
+  void _leaveNoteMode({bool openKeypad = false}) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _noteMode = false;
+      if (openKeypad) _keypadOpen = true;
+    });
+  }
+
+  Decimal? get _result => evaluateAmount(_input);
+
+  /// Same number as saved (or never touched): the original string is kept so
+  /// an untouched amount never counts as a change.
+  bool get _unchanged =>
+      !_touched ||
+      _result ==
+          evaluateAmount(normalizeStoredAmount(widget.tx.normalizedAmount));
+
+  bool get _amountValid {
+    if (_unchanged) return true;
+    final v = _result;
+    return v != null && v > Decimal.zero;
+  }
+
+  String get _amountToSave =>
+      _unchanged ? widget.tx.normalizedAmount : amountToStorage(_result!);
 
   String _typeLabel(TxType t) => switch (t) {
     TxType.income => 'Income',
@@ -71,20 +123,12 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
     bankId: widget.tx.bankId,
   );
 
-  /// Sets the error and returns false when the amount is not a positive number.
-  bool _validateAmount() {
-    final value = double.tryParse(_amount.text.trim());
-    if (value == null || value <= 0) {
-      setState(() => _error = 'Enter a valid amount');
-      return false;
-    }
-    return true;
-  }
-
   void _goToStep(int step) {
-    if (step == 1 && !_validateAmount()) return;
     FocusScope.of(context).unfocus();
-    setState(() => _step = step);
+    setState(() {
+      _step = step;
+      _noteMode = false;
+    });
   }
 
   Future<void> _addCategory() async {
@@ -93,7 +137,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
   }
 
   void _save() {
-    if (!_validateAmount()) return;
+    if (!_amountValid) return;
     // Only persist a category that is categorizable for the chosen type and
     // still exists.
     final categoryId = _categorizable
@@ -101,7 +145,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
         : null;
     final note = _note.text.trim();
     Navigator.of(context).pop((
-      amount: _amount.text.trim(),
+      amount: _amountToSave,
       type: _type,
       categoryId: categoryId,
       note: note.isEmpty ? null : note,
@@ -144,6 +188,8 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
     final current = _categorizable && categories != null
         ? categoryById(categories, _categoryId)
         : null;
+    final currency = widget.tx.normalizedCurrency;
+    final f = AppTheme.flavor;
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -152,76 +198,105 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
           Text('Edit transaction', style: theme.textTheme.titleMedium),
           const SizedBox(height: 16),
           if (bankValue != null) ...[
-            InputDecorator(
-              decoration: const InputDecoration(
-                labelText: 'Bank',
-                border: OutlineInputBorder(),
-              ),
-              child: Text(bankValue, style: theme.textTheme.bodyLarge),
-            ),
-            const SizedBox(height: 16),
-          ],
-          TextField(
-            controller: _amount,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: 'Amount',
-              border: const OutlineInputBorder(),
-              errorText: _error,
-              suffixText: widget.tx.normalizedCurrency,
-            ),
-            onChanged: (_) {
-              if (_error != null) setState(() => _error = null);
-            },
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _note,
-            maxLength: kNoteMaxLength,
-            decoration: const InputDecoration(
-              labelText: 'Note (optional)',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SegmentedButton<TxType>(
-            segments: [
-              for (final t in TxType.values)
-                ButtonSegment(value: t, label: Text(_typeLabel(t))),
-            ],
-            selected: {_type},
-            onSelectionChanged: (s) => setState(() => _type = s.first),
-          ),
-          if (current != null) ...[
-            const SizedBox(height: 16),
             Row(
               children: [
-                CategoryAvatar(
-                  iconKey: current.iconKey,
-                  color: Color(current.argb),
-                  size: 26,
-                ),
-                const SizedBox(width: 8),
+                Icon(Icons.account_balance, size: 16, color: f.subtext0),
+                const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'Currently: ${current.name}',
-                    style: theme.textTheme.bodyMedium,
+                    bankValue,
                     overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: f.subtext0,
+                    ),
                   ),
                 ),
               ],
             ),
+            const SizedBox(height: 8),
+          ],
+          if (_noteMode) ...[
+            AmountSummaryRow(
+              input: _input,
+              currency: currency,
+              onTap: () => _leaveNoteMode(openKeypad: true),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _note,
+              autofocus: true,
+              maxLength: kNoteMaxLength,
+              keyboardType: TextInputType.text,
+              maxLines: null,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _leaveNoteMode(),
+              decoration: const InputDecoration(
+                labelText: 'Note (optional)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ] else ...[
+            if (_keypadOpen) ...[
+              AmountDisplay(input: _input, currency: currency),
+              AmountKeypad(onKey: _onKey),
+            ] else
+              AmountDisplay(
+                input: _input,
+                currency: currency,
+                hint: 'Tap to change amount',
+                onTap: () => setState(() => _keypadOpen = true),
+              ),
+            const SizedBox(height: 12),
+            SegmentedButton<TxType>(
+              segments: [
+                for (final t in TxType.values)
+                  ButtonSegment(value: t, label: Text(_typeLabel(t))),
+              ],
+              selected: {_type},
+              onSelectionChanged: (s) => setState(() => _type = s.first),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Flexible(
+                  child: NotePill(
+                    note: _note.text,
+                    onTap: () => setState(() => _noteMode = true),
+                  ),
+                ),
+              ],
+            ),
+            if (current != null && !_keypadOpen) ...[
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  CategoryAvatar(
+                    iconKey: current.iconKey,
+                    color: Color(current.argb),
+                    size: 26,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Currently: ${current.name}',
+                      style: theme.textTheme.bodyMedium,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
           const SizedBox(height: 24),
           SizedBox(
             width: double.infinity,
             child: _categorizable
                 ? FilledButton(
-                    onPressed: () => _goToStep(1),
+                    onPressed: _amountValid ? () => _goToStep(1) : null,
                     child: const Text('Select Category →'),
                   )
                 : FilledButton.icon(
-                    onPressed: _save,
+                    onPressed: _amountValid ? _save : null,
                     icon: const Icon(Icons.save),
                     label: const Text('Save'),
                   ),
@@ -233,7 +308,10 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
 
   Widget _stepTwo(ThemeData theme) {
     final categoriesAsync = ref.watch(categoriesProvider);
-    final amount = double.tryParse(_amount.text.trim()) ?? 0;
+    final amount =
+        (_unchanged ? Decimal.tryParse(widget.tx.normalizedAmount) : _result)
+            ?.toDouble() ??
+        0;
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
