@@ -12,8 +12,14 @@ import 'category_key.dart';
 ///
 /// Per key the most-used category wins, ties going to the category on the
 /// newest transaction. Rules that already exist are kept.
-Future<void> runCategoryLearningPass(Database db, {int Function()? nowMs}) {
-  return db.transaction((txn) async {
+Future<void> runCategoryLearningPass(
+  Database db, {
+  int Function()? nowMs,
+}) async {
+  // Cheap pre-check so the usual launch never takes the exclusive lock.
+  final already = await readMetaInt(db, AppDatabase.categoryLearningVersionKey);
+  if (already == kCategoryKeyVersion) return;
+  await db.transaction((txn) async {
     final done = await readMetaInt(txn, AppDatabase.categoryLearningVersionKey);
     if (done == kCategoryKeyVersion) return;
     if (done != null) {
