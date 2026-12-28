@@ -19,6 +19,31 @@ class BlockedTemplate {
   final String content;
   final DateTime messageDate;
   final DateTime createdAt;
+
+  /// This block under another [key].
+  BlockedTemplate withKey(String key) => BlockedTemplate(
+    key: key,
+    sender: sender,
+    content: content,
+    messageDate: messageDate,
+    createdAt: createdAt,
+  );
+
+  factory BlockedTemplate.fromRow(Map<String, Object?> r) => BlockedTemplate(
+    key: r['key'] as String,
+    sender: r['sender'] as String,
+    content: r['content'] as String,
+    messageDate: DateTime.fromMillisecondsSinceEpoch(r['message_date'] as int),
+    createdAt: DateTime.fromMillisecondsSinceEpoch(r['created_at'] as int),
+  );
+
+  Map<String, Object?> toRow() => {
+    'key': key,
+    'sender': sender,
+    'content': content,
+    'message_date': messageDate.millisecondsSinceEpoch,
+    'created_at': createdAt.millisecondsSinceEpoch,
+  };
 }
 
 /// Blocked message keys. A blocked key never has a rule. Works on a
@@ -35,7 +60,7 @@ class CategoryBlocks {
   Future<void> add(BlockedTemplate t) async {
     await _db.insert(
       _table,
-      _toRow(t),
+      t.toRow(),
       conflictAlgorithm: ConflictAlgorithm.ignore,
     );
     await CategoryRules(_db).delete(t.key);
@@ -61,7 +86,7 @@ class CategoryBlocks {
       _table,
       orderBy: 'created_at DESC, rowid DESC',
     );
-    return [for (final r in rows) _fromRow(r)];
+    return [for (final r in rows) BlockedTemplate.fromRow(r)];
   }
 
   /// Replaces every block with [ts]. Delete-then-insert is not atomic on a
@@ -72,7 +97,7 @@ class CategoryBlocks {
     for (final t in ts) {
       batch.insert(
         _table,
-        _toRow(t),
+        t.toRow(),
         conflictAlgorithm: ConflictAlgorithm.ignore,
       );
     }
@@ -90,33 +115,9 @@ class CategoryBlocks {
     for (final t in newestFirst) {
       final key = keyOf(t.content);
       if (key == null || !seen.add(key)) continue;
-      kept.add(
-        BlockedTemplate(
-          key: key,
-          sender: t.sender,
-          content: t.content,
-          messageDate: t.messageDate,
-          createdAt: t.createdAt,
-        ),
-      );
+      kept.add(t.withKey(key));
     }
     await replaceAll(kept);
     await CategoryRules(_db).deleteBlocked();
   }
-
-  static Map<String, Object?> _toRow(BlockedTemplate t) => {
-    'key': t.key,
-    'sender': t.sender,
-    'content': t.content,
-    'message_date': t.messageDate.millisecondsSinceEpoch,
-    'created_at': t.createdAt.millisecondsSinceEpoch,
-  };
-
-  static BlockedTemplate _fromRow(Map<String, Object?> r) => BlockedTemplate(
-    key: r['key'] as String,
-    sender: r['sender'] as String,
-    content: r['content'] as String,
-    messageDate: DateTime.fromMillisecondsSinceEpoch(r['message_date'] as int),
-    createdAt: DateTime.fromMillisecondsSinceEpoch(r['created_at'] as int),
-  );
 }

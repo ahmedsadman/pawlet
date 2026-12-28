@@ -165,25 +165,7 @@ class BackupService {
         ? [for (final row in rawRules) (row as Map).cast<String, Object?>()]
         : const <Map<String, Object?>>[];
 
-    final rawBlocks = db[AppDatabase.categoryBlocksTable];
-    final invalidBlocks = BackupFormatException(
-      'Backup table "${AppDatabase.categoryBlocksTable}" is invalid.',
-    );
-    if (rawBlocks != null && rawBlocks is! List) throw invalidBlocks;
-    final List<BlockedTemplate>? blocks;
-    try {
-      blocks = rawBlocks == null
-          ? null
-          : [
-              for (final row in rawBlocks as List)
-                _parseBlock((row as Map).cast<String, Object?>()),
-            ];
-    } on TypeError {
-      throw invalidBlocks;
-    } on ArgumentError {
-      // A timestamp outside DateTime's range.
-      throw invalidBlocks;
-    }
+    final blocks = _parseBlocks(db[AppDatabase.categoryBlocksTable]);
 
     await _db.transaction((txn) async {
       final batch = txn.batch();
@@ -218,13 +200,15 @@ class BackupService {
         // The learning pass below rebuilds the rules from the transactions.
         await clearCategoryLearningMarker(txn);
       }
+      final blockStore = CategoryBlocks(txn);
       if (blocks != null) {
-        final blockStore = CategoryBlocks(txn);
         await blockStore.replaceAll(blocks);
         if (root['category_key_version'] != kCategoryKeyVersion) {
           await blockStore.rekey(categoryKey);
         }
       }
+      // Unconditional: the rules just restored (or kept, when the backup has
+      // no blocks) may name a key this device blocked.
       await CategoryRules(txn).deleteBlocked();
       await txn.rawUpdate(
         'UPDATE ${AppDatabase.transactionsTable} '
@@ -254,15 +238,20 @@ class BackupService {
     await _settings.clearLastInboxScanAt();
   }
 
-  static BlockedTemplate _parseBlock(Map<String, Object?> row) {
-    return BlockedTemplate(
-      key: row['key'] as String,
-      sender: row['sender'] as String,
-      content: row['content'] as String,
-      messageDate: DateTime.fromMillisecondsSinceEpoch(
-        row['message_date'] as int,
-      ),
-      createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at'] as int),
-    );
+  /// The backed-up blocks, or null when the backup has none.
+  static List<BlockedTemplate>? _parseBlocks(Object? raw) {
+    if (raw == null) return null;
+    try {
+      return [
+        for (final row in raw as List)
+          BlockedTemplate.fromRow((row as Map).cast<String, Object?>()),
+      ];
+    } catch (e) {
+      if (e is! TypeError && e is! ArgumentError) rethrow;
+      // ArgumentError: a timestamp outside DateTime's range.
+      throw BackupFormatException(
+        'Backup table "${AppDatabase.categoryBlocksTable}" is invalid.',
+      );
+    }
   }
 }
