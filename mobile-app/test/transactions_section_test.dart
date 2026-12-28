@@ -110,6 +110,7 @@ class _RecordingRepo implements FinanceRepository {
           int? categoryId,
           String? note,
           DateTime? date,
+          bool blockTemplate,
         })
       >[];
 
@@ -121,6 +122,7 @@ class _RecordingRepo implements FinanceRepository {
     int? categoryId,
     required String? note,
     DateTime? date,
+    bool blockTemplate = false,
   }) async {
     if (throwOnUpdate) throw NoteTooLongException('x' * 101);
     calls.add((
@@ -130,6 +132,7 @@ class _RecordingRepo implements FinanceRepository {
       categoryId: categoryId,
       note: note,
       date: date,
+      blockTemplate: blockTemplate,
     ));
   }
 

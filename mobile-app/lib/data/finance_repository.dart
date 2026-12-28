@@ -18,6 +18,7 @@ import '../utils/currency_format.dart';
 import '../utils/date_range.dart';
 import '../services/categorization/category_key.dart';
 import 'banks_repository.dart';
+import 'category_blocks.dart';
 import 'category_rules.dart';
 import 'database.dart';
 import 'day_pages.dart';
@@ -408,8 +409,10 @@ class FinanceRepository {
   /// it is trimmed, blank or null clears it, and one over [kNoteMaxLength]
   /// throws [ArgumentError] before any write. A non-null [date] moves a manual
   /// row (no backing SMS) to that date and is ignored for SMS rows.
-  /// Aggregates recompute from stored rows, so callers should refresh the
-  /// finance providers afterwards.
+  /// [blockTemplate] blocks the SMS expense's message template from
+  /// auto-categorising (ignored for other rows) and the save then teaches
+  /// nothing. Aggregates recompute from stored rows, so callers should
+  /// refresh the finance providers afterwards.
   Future<void> updateTransaction(
     int id, {
     required String amount,
@@ -417,13 +420,15 @@ class FinanceRepository {
     int? categoryId,
     required String? note,
     DateTime? date,
+    bool blockTemplate = false,
   }) async {
     final cleanNote = _cleanNote(note);
     await _db.transaction((txn) async {
       final rows = await txn.rawQuery(
         '''
         SELECT t.message_id, t.bank_id, t.category_id, t.category_auto,
-               s.content AS message_content
+               s.content AS message_content, s.sender AS message_sender,
+               s.timestamp AS message_timestamp
         FROM ${AppDatabase.transactionsTable} t
         LEFT JOIN ${AppDatabase.smsTable} s ON s.id = t.message_id
         WHERE t.id = ?
@@ -461,9 +466,25 @@ class FinanceRepository {
       // Only SMS expenses teach (see the category learning spec). A message
       // row implies content, as the join is on its message.
       if (type != TxType.expense || content == null) return;
-      if (newCategory == oldCategory && !wasAuto) return;
       final key = categoryKey(content);
       if (key == null) return;
+      final blocks = CategoryBlocks(txn);
+      if (blockTemplate) {
+        await blocks.add(
+          BlockedTemplate(
+            key: key,
+            sender: row['message_sender'] as String,
+            content: content,
+            messageDate: DateTime.fromMillisecondsSinceEpoch(
+              row['message_timestamp'] as int,
+            ),
+            createdAt: DateTime.now(),
+          ),
+        );
+        return;
+      }
+      if (newCategory == oldCategory && !wasAuto) return;
+      if (await blocks.isBlocked(key)) return;
       await CategoryRules(txn).applyUserPick(
         key: key,
         oldCategory: oldCategory,
