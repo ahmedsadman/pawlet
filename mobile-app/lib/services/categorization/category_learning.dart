@@ -14,8 +14,8 @@ import 'category_key.dart';
 ///
 /// Per key the most-used category wins, ties going to the category on the
 /// newest transaction. Rules that already exist are kept, and blocked keys
-/// are never learned (a version change re-keys the blocks first). The exclusive lock
-/// is held only for the writes; reading and tallying happen before it.
+/// are never learned (the blocks are re-keyed first). The exclusive lock is
+/// held only for the writes; reading and tallying happen before it.
 Future<void> runCategoryLearningPass(Database db) async {
   // Cheap pre-check so the usual launch never reads or locks anything.
   final already = await readMetaInt(db, AppDatabase.categoryLearningVersionKey);
@@ -63,10 +63,10 @@ Future<void> runCategoryLearningPass(Database db) async {
     if (done == kCategoryKeyVersion) return;
     final rules = CategoryRules(txn);
     final blocks = CategoryBlocks(txn);
-    if (done != null) {
-      await rules.clear();
-      await blocks.rekey(categoryKey);
-    }
+    // Re-keying is idempotent, so it runs on every pass: a restore that
+    // cleared the marker may still have brought blocks under older keys.
+    await blocks.rekey(categoryKey);
+    if (done != null) await rules.clear();
     final blocked = {for (final t in await blocks.list()) t.key};
     final batch = txn.batch();
     for (final MapEntry(key: key, value: category) in winners.entries) {
