@@ -388,6 +388,16 @@ TransactionsPage _daysPage(int page, Map<DateTime, String> nets) =>
 
 const _blockLabel = "Don't auto-categorize messages like this";
 const _blockedNote = "Messages like this aren't auto-categorized.";
+Future<void> _tapBlock(WidgetTester tester) async {
+  await tester.tap(_blockButton());
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapSave(WidgetTester tester) async {
+  await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+  await tester.pumpAndSettle();
+}
+
 const _smsBody = 'Paid 30 BDT to Foodpanda on 12 Jan';
 
 TransactionItem _autoSms({bool auto = true}) => TransactionItem(
@@ -489,10 +499,8 @@ void main() {
     tester,
   ) async {
     final repo = await _openAutoSheet(tester, _autoSms());
-    await tester.tap(_blockButton());
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
-    await tester.pumpAndSettle();
+    await _tapBlock(tester);
+    await _tapSave(tester);
     expect(repo.calls, hasLength(1));
     expect(repo.calls.single.blockTemplate, isTrue);
     expect(repo.calls.single.categoryId, isNull);
@@ -502,8 +510,7 @@ void main() {
     tester,
   ) async {
     final repo = await _openAutoSheet(tester, _autoSms());
-    await tester.tap(_blockButton());
-    await tester.pumpAndSettle();
+    await _tapBlock(tester);
     await tester.tap(
       find.descendant(
         of: find.byType(CategoryGrid),
@@ -511,8 +518,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
-    await tester.pumpAndSettle();
+    await _tapSave(tester);
     expect(repo.calls.single.blockTemplate, isTrue);
     expect(repo.calls.single.categoryId, 6);
   });
@@ -521,8 +527,7 @@ void main() {
     tester,
   ) async {
     final repo = await _openAutoSheet(tester, _autoSms());
-    await tester.tap(_blockButton());
-    await tester.pumpAndSettle();
+    await _tapBlock(tester);
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     expect(find.byType(EditTransactionSheet), findsNothing);
@@ -554,26 +559,22 @@ void main() {
       findsOneWidget,
     );
     expect(find.text(_blockedNote), findsNothing);
-    await tester.tap(_blockButton());
-    await tester.pumpAndSettle();
+    await _tapBlock(tester);
     expect(find.text(_blockedNote), findsOneWidget);
     expect(find.text('Undo'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
-    await tester.pumpAndSettle();
+    await _tapSave(tester);
     expect(repo.calls.single.blockTemplate, isTrue);
   });
 
   testWidgets('a pending block is dropped when the type can no longer carry '
       'a category', (tester) async {
     final repo = await _openAutoSheet(tester, _autoSms());
-    await tester.tap(_blockButton());
-    await tester.pumpAndSettle();
+    await _tapBlock(tester);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     await tester.tap(_segment('Income'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
-    await tester.pumpAndSettle();
+    await _tapSave(tester);
     expect(repo.calls.single.type, TxType.income);
     expect(repo.calls.single.blockTemplate, isFalse);
   });
