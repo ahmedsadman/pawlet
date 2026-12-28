@@ -313,7 +313,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
           ),
           if (widget.tx.isAutoCategorized) ...[
             const SizedBox(width: 6),
-            Text('·', style: _autoStyle(theme)),
+            ExcludeSemantics(child: Text('·', style: _autoStyle(theme))),
             const SizedBox(width: 4),
             _autoIcon(theme),
             const SizedBox(width: 4),
