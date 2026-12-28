@@ -15,6 +15,9 @@ import 'support/db_test_helpers.dart';
 
 double _n(String s) => double.parse(s);
 
+/// Which of the two seeded categories a rule points at.
+enum _Pick { a, b }
+
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
@@ -1043,13 +1046,15 @@ void main() {
             )).single['id']
             as int;
 
-    // Seeds an SMS expense row; returns (txId, a, b).
+    // Seeds an SMS expense row and, when [rule] is given, a rule for its key
+    // pointing at that category; returns (txId, a, b).
     Future<(int, int, int)> seed(
       Database db, {
       String smsContent = content,
       bool auto = false,
       bool withCat = true,
       bool manual = false,
+      _Pick? rule,
     }) async {
       final a = await catId(db, 'Grocery');
       final b = await catId(db, 'Transportation');
@@ -1065,6 +1070,9 @@ void main() {
         categoryId: withCat ? a : null,
         categoryAuto: auto,
       );
+      if (rule != null) {
+        await CategoryRules(db).upsert(key, rule == _Pick.a ? a : b, nowMs: 0);
+      }
       return (id, a, b);
     }
 
@@ -1083,12 +1091,7 @@ void main() {
     );
 
     Future<int?> flag(Database db, int id) async =>
-        (await db.query(
-              'transactions',
-              where: 'id = ?',
-              whereArgs: [id],
-            )).single['category_auto']
-            as int?;
+        (await txRow(db, id))['category_auto'] as int?;
 
     test('the list query reads category_auto', () async {
       final db = await openTestDb();
@@ -1103,8 +1106,7 @@ void main() {
     test('saving an auto row with the same category clears the flag and '
         'keeps the rule at that category', () async {
       final db = await openTestDb();
-      final (id, a, _) = await seed(db, auto: true);
-      await CategoryRules(db).upsert(key, a, nowMs: 0);
+      final (id, a, _) = await seed(db, auto: true, rule: _Pick.a);
       await save(FinanceRepository(db), id, cat: a);
       expect(await flag(db, id), 0);
       expect(await CategoryRules(db).lookup(key), a);
@@ -1113,14 +1115,9 @@ void main() {
 
     test('clearing the category on an auto row removes its rule', () async {
       final db = await openTestDb();
-      final (id, a, _) = await seed(db, auto: true);
-      await CategoryRules(db).upsert(key, a, nowMs: 0);
+      final (id, a, _) = await seed(db, auto: true, rule: _Pick.a);
       await save(FinanceRepository(db), id);
-      final row = (await db.query(
-        'transactions',
-        where: 'id = ?',
-        whereArgs: [id],
-      )).single;
+      final row = await txRow(db, id);
       expect(row['category_id'], isNull);
       expect(row['category_auto'], 0);
       expect(await CategoryRules(db).lookup(key), isNull);
@@ -1131,8 +1128,7 @@ void main() {
       'saving an auto row with another category re-points the rule',
       () async {
         final db = await openTestDb();
-        final (id, a, b) = await seed(db, auto: true);
-        await CategoryRules(db).upsert(key, a, nowMs: 0);
+        final (id, a, b) = await seed(db, auto: true, rule: _Pick.a);
         await save(FinanceRepository(db), id, cat: b);
         expect(await flag(db, id), 0);
         expect(await CategoryRules(db).lookup(key), b);
@@ -1142,8 +1138,7 @@ void main() {
 
     test('changing the category on a user row re-points the rule', () async {
       final db = await openTestDb();
-      final (id, a, b) = await seed(db);
-      await CategoryRules(db).upsert(key, a, nowMs: 0);
+      final (id, a, b) = await seed(db, rule: _Pick.a);
       await save(FinanceRepository(db), id, cat: b);
       expect(await CategoryRules(db).lookup(key), b);
       await db.close();
@@ -1153,8 +1148,7 @@ void main() {
       'an unchanged category on a user row does not touch the rule',
       () async {
         final db = await openTestDb();
-        final (id, a, b) = await seed(db);
-        await CategoryRules(db).upsert(key, b, nowMs: 0);
+        final (id, a, b) = await seed(db, rule: _Pick.b);
         await save(FinanceRepository(db), id, cat: a, amount: '60');
         expect(await CategoryRules(db).lookup(key), b);
         await db.close();
@@ -1163,8 +1157,7 @@ void main() {
 
     test('clearing the category deletes a rule that points at it', () async {
       final db = await openTestDb();
-      final (id, a, _) = await seed(db);
-      await CategoryRules(db).upsert(key, a, nowMs: 0);
+      final (id, a, _) = await seed(db, rule: _Pick.a);
       await save(FinanceRepository(db), id);
       expect(await CategoryRules(db).lookup(key), isNull);
       await db.close();
@@ -1172,8 +1165,7 @@ void main() {
 
     test('clearing the category leaves a rule that moved on', () async {
       final db = await openTestDb();
-      final (id, _, b) = await seed(db);
-      await CategoryRules(db).upsert(key, b, nowMs: 0);
+      final (id, _, b) = await seed(db, rule: _Pick.b);
       await save(FinanceRepository(db), id);
       expect(await CategoryRules(db).lookup(key), b);
       await db.close();
@@ -1182,14 +1174,9 @@ void main() {
     test('switching an auto row to income drops the category and leaves the '
         'rule', () async {
       final db = await openTestDb();
-      final (id, a, _) = await seed(db, auto: true);
-      await CategoryRules(db).upsert(key, a, nowMs: 0);
+      final (id, a, _) = await seed(db, auto: true, rule: _Pick.a);
       await save(FinanceRepository(db), id, type: TxType.income, cat: a);
-      final row = (await db.query(
-        'transactions',
-        where: 'id = ?',
-        whereArgs: [id],
-      )).single;
+      final row = await txRow(db, id);
       expect(row['category_id'], isNull);
       expect(row['category_auto'], 0);
       expect(await CategoryRules(db).lookup(key), a);

@@ -33,9 +33,6 @@ void main() {
     date: date,
   );
 
-  Future<Map<String, Object?>> txRow(db, int id) async =>
-      (await db.query('transactions', where: 'id = ?', whereArgs: [id])).first;
-
   group('transfer pairing', () {
     test('pairs a transfer with the closest matching expense', () async {
       final db = await openTestDb();

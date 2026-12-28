@@ -108,3 +108,17 @@ Future<int> insertBill(
     'created_at': createdAt,
   });
 }
+
+/// The `transactions` row with [id].
+Future<Map<String, Object?>> txRow(Database db, int id) async =>
+    (await db.query(
+      AppDatabase.transactionsTable,
+      where: 'id = ?',
+      whereArgs: [id],
+    )).single;
+
+/// Every category id, in id order (the seeded defaults on a fresh db).
+Future<List<int>> categoryIds(Database db) async => [
+  for (final r in await db.query(AppDatabase.categoriesTable, orderBy: 'id'))
+    r['id'] as int,
+];

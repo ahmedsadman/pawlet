@@ -507,27 +507,18 @@ void main() {
   });
 
   group('category rules', () {
-    Future<Map<String, Object?>> exported(Database db) async {
-      final json = await BackupService(
-        db: db,
-        settings: await settings(),
-      ).exportJson();
-      return jsonDecode(json) as Map<String, Object?>;
-    }
+    Future<BackupService> svc(Database db) async =>
+        BackupService(db: db, settings: await settings());
 
-    Future<void> restore(Database db, Map<String, Object?> root) async {
-      await BackupService(
-        db: db,
-        settings: await settings(),
-      ).importJson(jsonEncode(root));
-    }
+    Future<Map<String, Object?>> exported(Database db) async =>
+        jsonDecode(await (await svc(db)).exportJson()) as Map<String, Object?>;
 
-    Future<int> firstCategory(Database db) async =>
-        (await db.query(AppDatabase.categoriesTable)).first['id'] as int;
+    Future<void> restore(Database db, Map<String, Object?> root) async =>
+        (await svc(db)).importJson(jsonEncode(root));
 
     test('exports category_rules and the key version', () async {
       final db = await openTestDb();
-      final cat = await firstCategory(db);
+      final cat = (await categoryIds(db)).first;
       await CategoryRules(db).upsert('k', cat, nowMs: 5);
 
       final root = await exported(db);
@@ -541,7 +532,7 @@ void main() {
 
     test('restores rules from a backup with the same key version', () async {
       final src = await openTestDb();
-      final cat = await firstCategory(src);
+      final cat = (await categoryIds(src)).first;
       await CategoryRules(src).upsert('k', cat, nowMs: 5);
       final root = await exported(src);
 
@@ -554,7 +545,7 @@ void main() {
 
     test('drops restored rules whose category is missing', () async {
       final src = await openTestDb();
-      final cat = await firstCategory(src);
+      final cat = (await categoryIds(src)).first;
       await CategoryRules(src).upsert('ok', cat, nowMs: 5);
       await CategoryRules(src).upsert('gone', 9999, nowMs: 5);
       final root = await exported(src);
@@ -570,7 +561,7 @@ void main() {
     Future<(Database, int, String, Map<String, Object?>)>
     staleDbAndOldBackup() async {
       final src = await openTestDb();
-      final cat = await firstCategory(src);
+      final cat = (await categoryIds(src)).first;
       const content = 'Purchase BDT 10.00 at SHOP';
       final msg = await insertSms(src, sender: 'B', content: content, ts: 1);
       await insertTx(
@@ -659,7 +650,7 @@ void main() {
         amount: '1.00',
         type: 'expense',
         date: DateTime(2026, 1, 1),
-        categoryId: await firstCategory(src),
+        categoryId: (await categoryIds(src)).first,
         categoryAuto: true,
       );
       final root = await exported(src);

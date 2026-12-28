@@ -1588,19 +1588,9 @@ void main() {
       await AppDatabase.onUpgrade(migrated, 14, 15);
       final fresh = await openTestDb();
 
-      expect(await _tableNames(migrated), await _tableNames(fresh));
-      for (final table in const [
-        'sms_records',
-        'banks',
-        'transactions',
-        'bills',
-        'app_meta',
-        'model_stats',
-        'heartbeat_days',
-        'pairing_rejections',
-        'categories',
-        'category_rules',
-      ]) {
+      final tables = await _tableNames(fresh);
+      expect(await _tableNames(migrated), tables);
+      for (final table in tables.where((t) => !t.startsWith('sqlite_'))) {
         expect(
           await _columnSpecs(migrated, table),
           await _columnSpecs(fresh, table),
