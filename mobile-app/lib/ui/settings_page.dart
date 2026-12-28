@@ -134,11 +134,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final autoCategorize = ref
         .read(settingsRepositoryProvider)
         .autoCategorizeEnabled;
-    final blockedCount = ref
-        .watch(blockedTemplatesProvider)
-        .asData
-        ?.value
-        .length;
+    final blockedCount = ref.watch(blockedTemplatesProvider).value?.length;
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
