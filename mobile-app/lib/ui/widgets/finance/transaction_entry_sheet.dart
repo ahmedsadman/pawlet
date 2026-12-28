@@ -14,7 +14,7 @@ import '../categories/category_step.dart';
 import '../keyboard_inset.dart';
 import 'amount_display.dart';
 import 'amount_keypad.dart';
-import 'filter_pill_style.dart';
+import 'date_pill.dart';
 import 'note_mode_editor.dart';
 import 'note_pill.dart';
 
@@ -76,27 +76,6 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
   void _setNoteMode(bool on) {
     if (!on) FocusScope.of(context).unfocus();
     setState(() => _noteMode = on);
-  }
-
-  Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _date,
-      firstDate: DateTime(2000),
-      lastDate: DateTime.now(),
-    );
-    if (picked != null) {
-      // Preserve the time-of-day so intra-day ordering stays stable.
-      setState(
-        () => _date = DateTime(
-          picked.year,
-          picked.month,
-          picked.day,
-          _date.hour,
-          _date.minute,
-        ),
-      );
-    }
   }
 
   Decimal? get _result => evaluateAmount(_input);
@@ -205,7 +184,7 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
               onDone: () => _setNoteMode(false),
             )
           else
-            ..._keypadBody(theme),
+            ..._keypadBody(),
           const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
@@ -221,21 +200,13 @@ class _AddTransactionSheetState extends ConsumerState<_AddTransactionSheet> {
     );
   }
 
-  List<Widget> _keypadBody(ThemeData theme) => [
+  List<Widget> _keypadBody() => [
     AmountDisplay(input: _input, currency: kBaseCurrency),
     _keypad,
     const SizedBox(height: 10),
     Row(
       children: [
-        OutlinedButton.icon(
-          style: filterPillStyle(
-            theme,
-            foreground: theme.colorScheme.onSurface,
-          ),
-          onPressed: _pickDate,
-          icon: const Icon(Icons.calendar_today),
-          label: Text(dateLabel(_date)),
-        ),
+        DatePill(date: _date, onChanged: (d) => setState(() => _date = d)),
         const SizedBox(width: 8),
         Flexible(
           child: NotePill(note: _note.text, onTap: () => _setNoteMode(true)),
