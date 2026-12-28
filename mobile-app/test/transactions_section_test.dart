@@ -563,6 +563,21 @@ void main() {
     expect(repo.calls.single.blockTemplate, isTrue);
   });
 
+  testWidgets('a pending block is dropped when the type can no longer carry '
+      'a category', (tester) async {
+    final repo = await _openAutoSheet(tester, _autoSms());
+    await tester.tap(_blockButton());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await tester.tap(_segment('Income'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.single.type, TxType.income);
+    expect(repo.calls.single.blockTemplate, isFalse);
+  });
+
   testWidgets('the Blocked templates link opens the page', (tester) async {
     await _openAutoSheet(
       tester,
