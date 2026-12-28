@@ -419,33 +419,33 @@ class FinanceRepository {
     DateTime? date,
   }) async {
     final cleanNote = _cleanNote(note);
-    final rows = await _db.rawQuery(
-      '''
-      SELECT t.message_id, t.bank_id, t.category_id, t.category_auto,
-             s.content AS message_content
-      FROM ${AppDatabase.transactionsTable} t
-      LEFT JOIN ${AppDatabase.smsTable} s ON s.id = t.message_id
-      WHERE t.id = ?
-      ''',
-      [id],
-    );
-    if (rows.isEmpty) return;
-    final row = rows.first;
-    final messageId = row['message_id'] as int?;
-    final oldCategory = row['category_id'] as int?;
-    final wasAuto = (row['category_auto'] as int?) == 1;
-    final content = row['message_content'] as String?;
-    final ok = isCategorizable(
-      type: type,
-      messageId: messageId,
-      bankId: row['bank_id'] as int?,
-    );
-    final newCategory = ok ? categoryId : null;
-    // Only SMS expenses teach (see the category learning spec).
-    final key = messageId != null && type == TxType.expense && content != null
-        ? categoryKey(content)
-        : null;
     await _db.transaction((txn) async {
+      final rows = await txn.rawQuery(
+        '''
+        SELECT t.message_id, t.bank_id, t.category_id, t.category_auto,
+               s.content AS message_content
+        FROM ${AppDatabase.transactionsTable} t
+        LEFT JOIN ${AppDatabase.smsTable} s ON s.id = t.message_id
+        WHERE t.id = ?
+        ''',
+        [id],
+      );
+      if (rows.isEmpty) return;
+      final row = rows.first;
+      final messageId = row['message_id'] as int?;
+      final oldCategory = row['category_id'] as int?;
+      final wasAuto = (row['category_auto'] as int?) == 1;
+      final content = row['message_content'] as String?;
+      final ok = isCategorizable(
+        type: type,
+        messageId: messageId,
+        bankId: row['bank_id'] as int?,
+      );
+      final newCategory = ok ? categoryId : null;
+      // Only SMS expenses teach (see the category learning spec).
+      final key = messageId != null && type == TxType.expense && content != null
+          ? categoryKey(content)
+          : null;
       await txn.update(
         AppDatabase.transactionsTable,
         {
