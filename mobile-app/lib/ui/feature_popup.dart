@@ -22,11 +22,7 @@ Future<bool> showFeaturePopupIfPending(
       builder: (_) => const FeaturePopupDialog(),
     );
   } finally {
-    await db.delete(
-      AppDatabase.metaTable,
-      where: 'key = ?',
-      whereArgs: [AppDatabase.featurePopupPendingKey],
-    );
+    await deleteMeta(db, AppDatabase.featurePopupPendingKey);
   }
   return true;
 }

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:sqflite/sqflite.dart';
 
 import '../../data/app_meta.dart';
+import '../../data/category_rules.dart';
 import '../../data/database.dart';
 import 'category_key.dart';
 
@@ -23,7 +24,7 @@ Future<void> runCategoryLearningPass(
     final done = await readMetaInt(txn, AppDatabase.categoryLearningVersionKey);
     if (done == kCategoryKeyVersion) return;
     if (done != null) {
-      await txn.delete(AppDatabase.categoryRulesTable);
+      await CategoryRules(txn).clear();
     }
 
     final rows = await txn.rawQuery(
@@ -49,6 +50,7 @@ Future<void> runCategoryLearningPass(
       );
     }
 
+    final rules = CategoryRules(txn);
     final now = (nowMs ?? () => DateTime.now().millisecondsSinceEpoch)();
     for (final MapEntry(key: key, value: byCategory) in tally.entries) {
       final best = byCategory.entries.reduce((a, b) {
@@ -57,11 +59,7 @@ Future<void> runCategoryLearningPass(
         }
         return a.value.newest >= b.value.newest ? a : b;
       });
-      await txn.rawInsert(
-        'INSERT OR IGNORE INTO ${AppDatabase.categoryRulesTable} '
-        '(key, category_id, updated_at) VALUES (?, ?, ?)',
-        [key, best.key, now],
-      );
+      await rules.insertIfAbsent(key, best.key, nowMs: now);
     }
 
     await writeMetaInt(
@@ -71,6 +69,10 @@ Future<void> runCategoryLearningPass(
     );
   }, exclusive: true);
 }
+
+/// Forgets that the learning pass ran, so the next one starts over.
+Future<void> clearCategoryLearningMarker(DatabaseExecutor db) =>
+    deleteMeta(db, AppDatabase.categoryLearningVersionKey);
 
 /// [runCategoryLearningPass] that never throws, so startup cannot fail on it
 /// (e.g. SQLITE_BUSY from another isolate's connection). A failed pass is

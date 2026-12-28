@@ -31,12 +31,58 @@ class CategoryRules {
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
+  /// Adds a rule unless [key] already has one (which is left untouched). With
+  /// a [batch] the statement is queued instead of run.
+  Future<void> insertIfAbsent(
+    String key,
+    int categoryId, {
+    required int nowMs,
+    Batch? batch,
+  }) async {
+    const sql =
+        'INSERT OR IGNORE INTO $_table (key, category_id, updated_at) '
+        'VALUES (?, ?, ?)';
+    final args = [key, categoryId, nowMs];
+    if (batch != null) {
+      batch.rawInsert(sql, args);
+    } else {
+      await _db.rawInsert(sql, args);
+    }
+  }
+
+  /// Applies the category the user just saved for the message [key]: a new
+  /// pick (or a confirmed auto pick) becomes the rule, and clearing the
+  /// category drops the rule that pointed at the old one.
+  Future<void> applyUserPick({
+    required String key,
+    required int? oldCategory,
+    required int? newCategory,
+    required bool wasAuto,
+    required int nowMs,
+  }) async {
+    if (newCategory == null) {
+      if (oldCategory != null) await deleteIfPointsAt(key, oldCategory);
+    } else if (wasAuto || newCategory != oldCategory) {
+      await upsert(key, newCategory, nowMs: nowMs);
+    }
+  }
+
   /// Removes the rule for [key] only if it still points at [categoryId].
   Future<void> deleteIfPointsAt(String key, int categoryId) {
     return _db.delete(
       _table,
       where: 'key = ? AND category_id = ?',
       whereArgs: [key, categoryId],
+    );
+  }
+
+  Future<void> clear() => _db.delete(_table);
+
+  /// Removes rules whose category no longer exists.
+  Future<void> deleteOrphans() {
+    return _db.rawDelete(
+      'DELETE FROM $_table WHERE category_id NOT IN '
+      '(SELECT id FROM ${AppDatabase.categoriesTable})',
     );
   }
 

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:sqflite/sqflite.dart';
 
+import '../data/category_rules.dart';
 import '../data/database.dart';
 import '../data/settings_repository.dart';
 import 'categorization/category_key.dart';
@@ -58,8 +59,6 @@ class BackupService {
   /// whose category is missing afterwards are reset to uncategorized.
   static const List<String> _preservedTables = [AppDatabase.categoriesTable];
 
-  static const String _rulesTable = AppDatabase.categoryRulesTable;
-
   /// Builds the backup JSON string. [nowMs] is injectable for deterministic
   /// tests; production passes null and the current time is stamped.
   Future<String> exportJson({int? nowMs}) async {
@@ -67,7 +66,9 @@ class BackupService {
     for (final table in [..._tables, ..._optionalTables, ..._preservedTables]) {
       database[table] = await _db.query(table);
     }
-    database[_rulesTable] = await _db.query(_rulesTable);
+    database[AppDatabase.categoryRulesTable] = await _db.query(
+      AppDatabase.categoryRulesTable,
+    );
     return jsonEncode({
       'pawlet_backup_version': backupVersion,
       'exported_at': nowMs ?? DateTime.now().millisecondsSinceEpoch,
@@ -141,9 +142,11 @@ class BackupService {
       ];
     }
 
-    final rawRules = db[_rulesTable];
+    final rawRules = db[AppDatabase.categoryRulesTable];
     if (rawRules != null && rawRules is! List) {
-      throw BackupFormatException('Backup table "$_rulesTable" is invalid.');
+      throw BackupFormatException(
+        'Backup table "${AppDatabase.categoryRulesTable}" is invalid.',
+      );
     }
     // Keys from another key version would never match what this app produces.
     final restoreRules =
@@ -170,27 +173,20 @@ class BackupService {
           );
         }
       }
-      batch.delete(_rulesTable);
+      batch.delete(AppDatabase.categoryRulesTable);
       for (final row in ruleRows) {
         batch.insert(
-          _rulesTable,
+          AppDatabase.categoryRulesTable,
           row,
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
       }
       await batch.commit(noResult: true);
       if (restoreRules) {
-        await txn.rawDelete(
-          'DELETE FROM $_rulesTable WHERE category_id NOT IN '
-          '(SELECT id FROM ${AppDatabase.categoriesTable})',
-        );
+        await CategoryRules(txn).deleteOrphans();
       } else {
         // The learning pass below rebuilds the rules from the transactions.
-        await txn.delete(
-          AppDatabase.metaTable,
-          where: 'key = ?',
-          whereArgs: [AppDatabase.categoryLearningVersionKey],
-        );
+        await clearCategoryLearningMarker(txn);
       }
       await txn.rawUpdate(
         'UPDATE ${AppDatabase.transactionsTable} '
