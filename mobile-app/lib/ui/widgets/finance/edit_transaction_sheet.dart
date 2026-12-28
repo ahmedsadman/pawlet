@@ -345,29 +345,16 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
     return blocked != null && blocked.any((b) => b.key == key);
   }
 
-  void _setBlockPending(bool pending) => setState(() {
+  /// Call inside a [setState].
+  void _setBlockPending(bool pending) {
     _blockPending = pending;
     _categoryId = pending ? null : widget.tx.categoryId;
-  });
+  }
 
   /// The line under the grid: what the app did (or won't do) and the control
   /// that goes with it, else the deselect hint.
   Widget _stepTwoNote(ThemeData theme) {
-    const blockedText = "Messages like this aren't auto-categorized.";
-    if (_blockPending) {
-      return Row(
-        children: [
-          const Expanded(
-            child: _AutoNote(blockedText, icon: Icons.block, expand: true),
-          ),
-          TextButton(
-            onPressed: () => _setBlockPending(false),
-            child: const Text('Undo'),
-          ),
-        ],
-      );
-    }
-    if (_showingAutoPick) {
+    if (!_blockPending && _showingAutoPick) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -376,33 +363,45 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
             expand: true,
           ),
           TextButton.icon(
-            onPressed: () => _setBlockPending(true),
+            onPressed: () => setState(() => _setBlockPending(true)),
             icon: const Icon(Icons.block, size: 16),
             label: const Text("Don't auto-categorize messages like this"),
           ),
         ],
       );
     }
-    if (_templateBlocked) {
-      return Row(
-        children: [
-          const Expanded(
-            child: _AutoNote(blockedText, icon: Icons.block, expand: true),
-          ),
-          TextButton(
+    final Widget? button = _blockPending
+        ? TextButton(
+            onPressed: () => setState(() => _setBlockPending(false)),
+            child: const Text('Undo'),
+          )
+        : _templateBlocked
+        ? TextButton(
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => const BlockedTemplatesPage(),
               ),
             ),
             child: const Text('Blocked templates →'),
-          ),
-        ],
+          )
+        : null;
+    if (button == null) {
+      return Text(
+        'Tap the selected category again to leave it uncategorized.',
+        style: theme.textTheme.bodySmall,
       );
     }
-    return Text(
-      'Tap the selected category again to leave it uncategorized.',
-      style: theme.textTheme.bodySmall,
+    return Row(
+      children: [
+        const Expanded(
+          child: _AutoNote(
+            "Messages like this aren't auto-categorized.",
+            icon: Icons.block,
+            expand: true,
+          ),
+        ),
+        button,
+      ],
     );
   }
 
