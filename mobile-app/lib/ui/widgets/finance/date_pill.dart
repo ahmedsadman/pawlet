@@ -30,7 +30,18 @@ class DatePill extends StatelessWidget {
     );
     if (picked == null) return;
     onChanged(
-      DateTime(picked.year, picked.month, picked.day, date.hour, date.minute),
+      // The full time of day, so re-picking the same day returns [date]
+      // exactly and the edit sheet sees no change.
+      DateTime(
+        picked.year,
+        picked.month,
+        picked.day,
+        date.hour,
+        date.minute,
+        date.second,
+        date.millisecond,
+        date.microsecond,
+      ),
     );
   }
 
