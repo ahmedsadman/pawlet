@@ -313,22 +313,16 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
           ),
           if (widget.tx.isAutoCategorized) ...[
             const SizedBox(width: 6),
-            ExcludeSemantics(child: Text('·', style: _autoStyle(theme))),
-            const SizedBox(width: 4),
-            _autoIcon(theme),
-            const SizedBox(width: 4),
-            Text('Set automatically', style: _autoStyle(theme)),
+            const _AutoNote('Set automatically', leadingDot: true),
           ],
         ],
       ),
     ],
   ];
 
-  TextStyle? _autoStyle(ThemeData theme) =>
-      theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline);
-
-  Widget _autoIcon(ThemeData theme) =>
-      Icon(Icons.auto_awesome, size: 13, color: theme.colorScheme.outline);
+  /// Whether the category shown is the one the app picked, still untouched.
+  bool get _showingAutoPick =>
+      widget.tx.isAutoCategorized && _categoryId == widget.tx.categoryId;
 
   Widget _stepTwo(ThemeData theme) {
     final categoriesAsync = ref.watch(categoriesProvider);
@@ -359,20 +353,10 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
             allowDeselect: true,
           ),
           const SizedBox(height: 8),
-          if (widget.tx.isAutoCategorized &&
-              _categoryId == widget.tx.categoryId)
-            Row(
-              children: [
-                _autoIcon(theme),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    'Category was selected automatically based on '
-                    'previous data',
-                    style: _autoStyle(theme),
-                  ),
-                ),
-              ],
+          if (_showingAutoPick)
+            const _AutoNote(
+              'Category was selected automatically based on previous data',
+              expand: true,
             )
           else
             Text(
@@ -390,6 +374,43 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A small "the app did this" line: sparkle icon and muted text, optionally
+/// led by a decorative dot. [expand] lets the text take the row's width.
+class _AutoNote extends StatelessWidget {
+  const _AutoNote(this.text, {this.leadingDot = false, this.expand = false});
+
+  final String text;
+  final bool leadingDot;
+  final bool expand;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.outline;
+    final label = Text(
+      text,
+      style: theme.textTheme.bodySmall?.copyWith(color: color),
+    );
+    return Row(
+      mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+      children: [
+        if (leadingDot) ...[
+          ExcludeSemantics(
+            child: Text(
+              '·',
+              style: theme.textTheme.bodySmall?.copyWith(color: color),
+            ),
+          ),
+          const SizedBox(width: 4),
+        ],
+        Icon(Icons.auto_awesome, size: 13, color: color),
+        const SizedBox(width: 4),
+        if (expand) Expanded(child: label) else label,
+      ],
     );
   }
 }
