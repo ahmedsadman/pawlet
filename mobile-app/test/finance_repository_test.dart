@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pawlet/data/category_blocks.dart';
 import 'package:pawlet/data/category_rules.dart';
 import 'package:pawlet/data/finance_repository.dart';
 import 'package:pawlet/services/categorization/category_key.dart';
@@ -1082,12 +1083,14 @@ void main() {
       int? cat,
       TxType type = TxType.expense,
       String amount = '50',
+      bool block = false,
     }) => repo.updateTransaction(
       id,
       amount: amount,
       type: type,
       categoryId: cat,
       note: null,
+      blockTemplate: block,
     );
 
     Future<int?> flag(Database db, int id) async =>
@@ -1205,6 +1208,62 @@ void main() {
         await db.close();
       },
     );
+
+    test('blocking from an auto row stores the block, deletes the rule and '
+        'clears the category', () async {
+      final db = await openTestDb();
+      final (id, _, _) = await seed(db, auto: true, rule: _Pick.a);
+      await save(FinanceRepository(db), id, block: true);
+      final blocks = await CategoryBlocks(db).list();
+      expect(blocks.single.key, key);
+      expect(blocks.single.sender, 'A');
+      expect(blocks.single.content, content);
+      expect(blocks.single.messageDate.millisecondsSinceEpoch, 1);
+      expect(await CategoryRules(db).lookup(key), isNull);
+      final row = await txRow(db, id);
+      expect(row['category_id'], isNull);
+      expect(row['category_auto'], 0);
+      await db.close();
+    });
+
+    test('block and pick in the same save is a manual pick that teaches '
+        'nothing', () async {
+      final db = await openTestDb();
+      final (id, _, b) = await seed(db, auto: true, rule: _Pick.a);
+      await save(FinanceRepository(db), id, cat: b, block: true);
+      final row = await txRow(db, id);
+      expect(row['category_id'], b);
+      expect(row['category_auto'], 0);
+      expect(await db.query('category_rules'), isEmpty);
+      expect(await CategoryBlocks(db).isBlocked(key), isTrue);
+      await db.close();
+    });
+
+    test('a blocked key is never taught', () async {
+      final db = await openTestDb();
+      final (id, a, _) = await seed(db, withCat: false);
+      await CategoryBlocks(db).add(
+        BlockedTemplate(
+          key: key,
+          sender: 'A',
+          content: content,
+          messageDate: DateTime(2026, 1, 1),
+          createdAt: DateTime(2026, 1, 2),
+        ),
+      );
+      await save(FinanceRepository(db), id, cat: a);
+      expect(await db.query('category_rules'), isEmpty);
+      await db.close();
+    });
+
+    test('blockTemplate on a manual row does nothing', () async {
+      final db = await openTestDb();
+      final (id, a, _) = await seed(db, manual: true, withCat: false);
+      await save(FinanceRepository(db), id, cat: a, block: true);
+      expect(await db.query('category_blocks'), isEmpty);
+      expect((await txRow(db, id))['category_id'], a);
+      await db.close();
+    });
   });
 
   group('updateTransaction', () {
