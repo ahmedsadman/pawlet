@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/data/app_meta.dart';
+import 'package:pawlet/data/category_blocks.dart';
 import 'package:pawlet/data/category_rules.dart';
 import 'package:pawlet/data/database.dart';
 import 'package:pawlet/services/categorization/category_key.dart';
@@ -114,6 +115,46 @@ void main() {
       await readMetaInt(db, AppDatabase.categoryLearningVersionKey),
       kCategoryKeyVersion,
     );
+  });
+
+  BlockedTemplate block(String key, String content) => BlockedTemplate(
+    key: key,
+    sender: 'B',
+    content: content,
+    messageDate: DateTime.fromMillisecondsSinceEpoch(1),
+    createdAt: DateTime.fromMillisecondsSinceEpoch(2),
+  );
+
+  Future<bool> hasRule(String key) async => (await db.query(
+    AppDatabase.categoryRulesTable,
+    where: 'key = ?',
+    whereArgs: [key],
+  )).isNotEmpty;
+
+  test('never learns a blocked key', () async {
+    final a = ids[0];
+    await CategoryBlocks(db).add(block(k, 'shop alpha 100'));
+    await expense('shop alpha 100', a);
+    await expense('cafe beta 200', a);
+    await runCategoryLearningPass(db);
+    expect(await hasRule(k), isFalse);
+    expect(await rules.lookup(l), a);
+  });
+
+  test('a version change re-keys blocks from their stored message', () async {
+    final a = ids[0];
+    await writeMetaInt(
+      db,
+      AppDatabase.categoryLearningVersionKey,
+      kCategoryKeyVersion - 1,
+    );
+    await CategoryBlocks(db).add(block('stale-key', 'shop alpha 100'));
+    await expense('shop alpha 100', a);
+    await runCategoryLearningPass(db);
+    final blocks = CategoryBlocks(db);
+    expect(await blocks.isBlocked(k), isTrue);
+    expect(await blocks.isBlocked('stale-key'), isFalse);
+    expect(await hasRule(k), isFalse);
   });
 
   test('the safe variant swallows errors', () async {

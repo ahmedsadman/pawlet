@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:sqflite/sqflite.dart';
 
 import '../../data/app_meta.dart';
+import '../../data/category_blocks.dart';
 import '../../data/category_rules.dart';
 import '../../data/database.dart';
 import 'category_key.dart';
@@ -12,7 +13,8 @@ import 'category_key.dart';
 /// rules and learns again, because those keys no longer match.
 ///
 /// Per key the most-used category wins, ties going to the category on the
-/// newest transaction. Rules that already exist are kept. The exclusive lock
+/// newest transaction. Rules that already exist are kept, and blocked keys
+/// are never learned (a version change re-keys the blocks first). The exclusive lock
 /// is held only for the writes; reading and tallying happen before it.
 Future<void> runCategoryLearningPass(Database db) async {
   // Cheap pre-check so the usual launch never reads or locks anything.
@@ -60,9 +62,15 @@ Future<void> runCategoryLearningPass(Database db) async {
     final done = await readMetaInt(txn, AppDatabase.categoryLearningVersionKey);
     if (done == kCategoryKeyVersion) return;
     final rules = CategoryRules(txn);
-    if (done != null) await rules.clear();
+    final blocks = CategoryBlocks(txn);
+    if (done != null) {
+      await rules.clear();
+      await blocks.rekey(categoryKey);
+    }
+    final blocked = {for (final t in await blocks.list()) t.key};
     final batch = txn.batch();
     for (final MapEntry(key: key, value: category) in winners.entries) {
+      if (blocked.contains(key)) continue;
       await rules.insertIfAbsent(key, category, nowMs: now, batch: batch);
     }
     await batch.commit(noResult: true);
