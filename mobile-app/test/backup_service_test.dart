@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/data/app_meta.dart';
+import 'package:pawlet/data/category_blocks.dart';
 import 'package:pawlet/data/category_rules.dart';
 import 'package:pawlet/data/database.dart';
 import 'package:pawlet/data/settings_repository.dart';
@@ -667,5 +668,146 @@ void main() {
       await src.close();
       await dst.close();
     });
+  });
+
+  group('category blocks', () {
+    const content = 'Purchase BDT 10.00 at SHOP';
+
+    Future<BackupService> svc(Database db) async =>
+        BackupService(db: db, settings: await settings());
+
+    Future<Map<String, Object?>> exported(Database db) async =>
+        jsonDecode(await (await svc(db)).exportJson()) as Map<String, Object?>;
+
+    Future<void> restore(Database db, Map<String, Object?> root) async =>
+        (await svc(db)).importJson(jsonEncode(root));
+
+    BlockedTemplate block(String key, {String text = content, int at = 5}) =>
+        BlockedTemplate(
+          key: key,
+          sender: 'B',
+          content: text,
+          messageDate: DateTime.fromMillisecondsSinceEpoch(at),
+          createdAt: DateTime.fromMillisecondsSinceEpoch(at),
+        );
+
+    test('exports category_blocks', () async {
+      final db = await openTestDb();
+      await CategoryBlocks(db).add(block('k'));
+
+      final root = await exported(db);
+      expect((root['database'] as Map)[AppDatabase.categoryBlocksTable], [
+        {
+          'key': 'k',
+          'sender': 'B',
+          'content': content,
+          'message_date': 5,
+          'created_at': 5,
+        },
+      ]);
+      await db.close();
+    });
+
+    test('restores blocks from a backup that has them, replacing current '
+        'ones', () async {
+      final src = await openTestDb();
+      await CategoryBlocks(src).add(block(categoryKey(content)!));
+      final root = await exported(src);
+
+      final dst = await openTestDb();
+      await CategoryBlocks(dst).add(block('current', text: 'other'));
+      await restore(dst, root);
+
+      final keys = [for (final b in await CategoryBlocks(dst).list()) b.key];
+      expect(keys, [categoryKey(content)]);
+      await src.close();
+      await dst.close();
+    });
+
+    test('re-keys restored blocks when the key version differs', () async {
+      final src = await openTestDb();
+      await CategoryBlocks(src).add(block('legacy-key'));
+      final root = await exported(src);
+      root['category_key_version'] = kCategoryKeyVersion - 1;
+
+      final dst = await openTestDb();
+      await restore(dst, root);
+
+      final blocks = await CategoryBlocks(dst).list();
+      expect([for (final b in blocks) b.key], [categoryKey(content)]);
+      await src.close();
+      await dst.close();
+    });
+
+    test('an older backup without blocks keeps the current blocks', () async {
+      final src = await openTestDb();
+      final root = await exported(src);
+      (root['database'] as Map).remove(AppDatabase.categoryBlocksTable);
+
+      final dst = await openTestDb();
+      await CategoryBlocks(dst).add(block('current'));
+      await restore(dst, root);
+
+      expect(
+        [for (final b in await CategoryBlocks(dst).list()) b.key],
+        ['current'],
+      );
+      await src.close();
+      await dst.close();
+    });
+
+    test('restore leaves no rule for a blocked key', () async {
+      final src = await openTestDb();
+      final cat = (await categoryIds(src)).first;
+      await CategoryRules(src).upsert('K', cat, nowMs: 5);
+      final root = await exported(src);
+      (root['database'] as Map)[AppDatabase.categoryBlocksTable] = [
+        {
+          'key': 'K',
+          'sender': 'B',
+          'content': content,
+          'message_date': 5,
+          'created_at': 5,
+        },
+      ];
+
+      final dst = await openTestDb();
+      await restore(dst, root);
+
+      expect(await CategoryRules(dst).lookup('K'), isNull);
+      expect(
+        await dst.query(AppDatabase.categoryRulesTable, where: "key = 'K'"),
+        isEmpty,
+      );
+      await src.close();
+      await dst.close();
+    });
+
+    test(
+      'invalid category_blocks fails validation before any change',
+      () async {
+        final src = await openTestDb();
+        final root = await exported(src);
+        final dst = await openTestDb();
+        await insertSms(dst, sender: 'KEEP', ts: 1);
+
+        for (final bad in <Object?>[
+          'nope',
+          [
+            {'key': 'k'},
+          ],
+          [1],
+        ]) {
+          (root['database'] as Map)[AppDatabase.categoryBlocksTable] = bad;
+          await expectLater(
+            restore(dst, root),
+            throwsA(isA<BackupFormatException>()),
+          );
+        }
+        expect(await dst.query(AppDatabase.smsTable), hasLength(1));
+        await src.close();
+        await dst.close();
+      },
+    );
   });
 }
