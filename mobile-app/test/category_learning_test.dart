@@ -157,6 +157,17 @@ void main() {
     expect(await hasRule(k), isFalse);
   });
 
+  test('re-keys blocks even when the pass marker is absent', () async {
+    final a = ids[0];
+    await CategoryBlocks(db).add(block('stale-key', 'shop alpha 100'));
+    await expense('shop alpha 100', a);
+    await runCategoryLearningPass(db);
+    final blocks = CategoryBlocks(db);
+    expect(await blocks.isBlocked(k), isTrue);
+    expect(await blocks.isBlocked('stale-key'), isFalse);
+    expect(await hasRule(k), isFalse);
+  });
+
   test('the safe variant swallows errors', () async {
     final closed = await openTestDb();
     await closed.close();
