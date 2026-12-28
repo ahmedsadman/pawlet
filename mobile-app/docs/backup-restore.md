@@ -90,8 +90,8 @@ Deliberately excluded:
   describe how THIS install was delivered and whether THIS device passed attestation,
   so restoring onto another phone must not import them. The new install resolves its
   own values. See [LLM modes](llm-modes.md).
-- **Operational metadata** — the `app_meta` table (e.g. the last-prune timestamp; a restore
-  clears the category-learning marker so the rules can be rebuilt when needed) and
+- **Operational metadata** — the `app_meta` table (e.g. the last-prune timestamp; a restore that
+  discards the backup's rules clears the category-learning marker so they are rebuilt) and
   notification bookkeeping prefs. These are device-local runtime state, not user data.
 
 ## Restore is replace-all
