@@ -134,7 +134,9 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
       builder: (context) => EditTransactionSheet(tx: tx),
     );
     if (result == null) return;
-    if (result.amount == tx.normalizedAmount &&
+    // Saving an auto-categorized row as is still confirms the pick.
+    if (!tx.isAutoCategorized &&
+        result.amount == tx.normalizedAmount &&
         result.type == tx.type &&
         result.categoryId == tx.categoryId &&
         result.note == tx.note &&

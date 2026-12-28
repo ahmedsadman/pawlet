@@ -311,10 +311,24 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          if (widget.tx.isAutoCategorized) ...[
+            const SizedBox(width: 6),
+            Text('·', style: _autoStyle(theme)),
+            const SizedBox(width: 4),
+            _autoIcon(theme),
+            const SizedBox(width: 4),
+            Text('Set automatically', style: _autoStyle(theme)),
+          ],
         ],
       ),
     ],
   ];
+
+  TextStyle? _autoStyle(ThemeData theme) =>
+      theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline);
+
+  Widget _autoIcon(ThemeData theme) =>
+      Icon(Icons.auto_awesome, size: 13, color: theme.colorScheme.outline);
 
   Widget _stepTwo(ThemeData theme) {
     final categoriesAsync = ref.watch(categoriesProvider);
@@ -345,10 +359,26 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
             allowDeselect: true,
           ),
           const SizedBox(height: 8),
-          Text(
-            'Tap the selected category again to leave it uncategorized.',
-            style: theme.textTheme.bodySmall,
-          ),
+          if (widget.tx.isAutoCategorized &&
+              _categoryId == widget.tx.categoryId)
+            Row(
+              children: [
+                _autoIcon(theme),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    'Category was selected automatically based on '
+                    'previous data',
+                    style: _autoStyle(theme),
+                  ),
+                ),
+              ],
+            )
+          else
+            Text(
+              'Tap the selected category again to leave it uncategorized.',
+              style: theme.textTheme.bodySmall,
+            ),
           const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
