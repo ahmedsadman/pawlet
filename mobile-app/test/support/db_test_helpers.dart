@@ -65,6 +65,7 @@ Future<int> insertTx(
   required DateTime date,
   int? categoryId,
   String? note,
+  bool categoryAuto = false,
   int? createdAt,
 }) {
   return db.insert(AppDatabase.transactionsTable, {
@@ -81,6 +82,7 @@ Future<int> insertTx(
     'created_at': createdAt ?? date.millisecondsSinceEpoch,
     'category_id': categoryId,
     'note': note,
+    'category_auto': categoryAuto ? 1 : 0,
   });
 }
 

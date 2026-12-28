@@ -38,13 +38,21 @@ class AppDatabase {
   /// User-defined expense categories; `transactions.category_id` points here.
   static const String categoriesTable = 'categories';
 
+  /// What the user's past category picks taught the app: one row per message
+  /// key (see `categoryKey`) naming the category to suggest for it.
+  static const String categoryRulesTable = 'category_rules';
+
+  /// [metaTable] key holding the version of the learning logic that last
+  /// rebuilt [categoryRulesTable]; absent until the first rebuild.
+  static const String categoryLearningVersionKey = 'category_learning_version';
+
   /// [metaTable] key set to 1 when an upgrade should show the one-time
   /// "what's new" feature popup (cleared by the UI once shown).
   static const String featurePopupPendingKey = 'feature_popup_pending';
 
   /// Schema version. Every bump needs a matching [onUpgrade] branch and a
   /// parity test — see the guard in `test/database_test.dart`.
-  static const int version = 14;
+  static const int version = 15;
 
   static Future<Database> open() async {
     final path = p.join(await getDatabasesPath(), fileName);
@@ -95,6 +103,7 @@ class AppDatabase {
     await _createModelStatsTable(db);
     await _createHeartbeatTable(db);
     await _createPairingRejectionsTable(db);
+    await _createCategoryRulesTable(db);
 
     await db.execute('''
       CREATE TABLE $banksTable (
@@ -136,7 +145,8 @@ class AppDatabase {
         date INTEGER NOT NULL,
         created_at INTEGER NOT NULL,
         category_id INTEGER,
-        note TEXT
+        note TEXT,
+        category_auto INTEGER NOT NULL DEFAULT 0
       )
     ''');
     await db.execute('''
@@ -326,6 +336,18 @@ class AppDatabase {
     ''');
   }
 
+  /// The learned category rules. Shared by [createSchema] and the v15 upgrade
+  /// so the two cannot drift. `key` is the message key, `updated_at` is epoch ms.
+  static Future<void> _createCategoryRulesTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE $categoryRulesTable (
+        key TEXT PRIMARY KEY,
+        category_id INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+  }
+
   /// Upgrade policy: walk forward one step at a time, preserving data from
   /// every released version; rebuild destructively only from versions that
   /// predate release and so have no migration path.
@@ -438,6 +460,15 @@ class AppDatabase {
       // Only the two new names: a deliberate fallback icon on an older
       // default must survive.
       await backfillDefaultCategoryIcons(db, defaults: _v14Defaults);
+    }
+
+    if (oldVersion < 15) {
+      // Existing categorised rows stay user-owned (0): nothing was auto-set.
+      await db.execute(
+        'ALTER TABLE $transactionsTable '
+        'ADD COLUMN category_auto INTEGER NOT NULL DEFAULT 0',
+      );
+      await _createCategoryRulesTable(db);
     }
   }
 }
