@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../models/finance/category.dart';
 import '../../../models/finance/transaction.dart';
+import '../../../services/categorization/category_key.dart';
 import '../../../state/finance_providers.dart';
 import '../../../theme/catppuccin_theme.dart';
 import '../../../utils/amount_expression.dart';
 import '../../../utils/currency_format.dart';
 import '../../../utils/time_format.dart';
+import '../../settings/blocked_templates_page.dart';
 import '../categories/category_avatar.dart';
 import '../categories/category_editor_sheet.dart';
 import '../categories/category_selection.dart';
@@ -27,6 +29,7 @@ typedef EditTransactionResult = ({
   int? categoryId,
   String? note,
   DateTime date,
+  bool blockTemplate,
 });
 
 /// Bottom sheet to edit a transaction's amount, type, day, category and note, in
@@ -54,6 +57,9 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
   int? _categoryId;
   late DateTime _date = widget.tx.date;
   int _step = 0;
+
+  /// Whether Save will also block this row's message template.
+  bool _blockPending = false;
 
   /// Keypad input, starting from the saved amount rounded to 2 places.
   late String _input;
@@ -153,6 +159,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
       categoryId: categoryId,
       note: note.isEmpty ? null : note,
       date: _date,
+      blockTemplate: _blockPending,
     ));
   }
 
@@ -324,6 +331,78 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
   bool get _showingAutoPick =>
       widget.tx.isAutoCategorized && _categoryId == widget.tx.categoryId;
 
+  /// Whether this SMS expense's template is already blocked. A template still
+  /// loading counts as not blocked.
+  bool get _templateBlocked {
+    final content = widget.tx.message?.content;
+    if (content == null || widget.tx.type != TxType.expense) return false;
+    final key = categoryKey(content);
+    if (key == null) return false;
+    final blocked = ref.watch(blockedTemplatesProvider).value;
+    return blocked != null && blocked.any((b) => b.key == key);
+  }
+
+  void _setBlockPending(bool pending) => setState(() {
+    _blockPending = pending;
+    _categoryId = pending ? null : widget.tx.categoryId;
+  });
+
+  /// The line under the grid: what the app did (or won't do) and the control
+  /// that goes with it, else the deselect hint.
+  Widget _stepTwoNote(ThemeData theme) {
+    const blockedText = "Messages like this aren't auto-categorized.";
+    if (_blockPending) {
+      return Row(
+        children: [
+          const Expanded(
+            child: _AutoNote(blockedText, icon: Icons.block, expand: true),
+          ),
+          TextButton(
+            onPressed: () => _setBlockPending(false),
+            child: const Text('Undo'),
+          ),
+        ],
+      );
+    }
+    if (_templateBlocked) {
+      return Row(
+        children: [
+          const Expanded(
+            child: _AutoNote(blockedText, icon: Icons.block, expand: true),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const BlockedTemplatesPage(),
+              ),
+            ),
+            child: const Text('Blocked templates →'),
+          ),
+        ],
+      );
+    }
+    if (_showingAutoPick) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _AutoNote(
+            'Category was selected automatically based on previous data',
+            expand: true,
+          ),
+          TextButton.icon(
+            onPressed: () => _setBlockPending(true),
+            icon: const Icon(Icons.block, size: 16),
+            label: const Text("Don't auto-categorize messages like this"),
+          ),
+        ],
+      );
+    }
+    return Text(
+      'Tap the selected category again to leave it uncategorized.',
+      style: theme.textTheme.bodySmall,
+    );
+  }
+
   Widget _stepTwo(ThemeData theme) {
     final categoriesAsync = ref.watch(categoriesProvider);
     final amount =
@@ -353,16 +432,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
             allowDeselect: true,
           ),
           const SizedBox(height: 8),
-          if (_showingAutoPick)
-            const _AutoNote(
-              'Category was selected automatically based on previous data',
-              expand: true,
-            )
-          else
-            Text(
-              'Tap the selected category again to leave it uncategorized.',
-              style: theme.textTheme.bodySmall,
-            ),
+          _stepTwoNote(theme),
           const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
@@ -381,9 +451,15 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
 /// A small "the app did this" line: sparkle icon and muted text, optionally
 /// led by a decorative dot. [expand] lets the text take the row's width.
 class _AutoNote extends StatelessWidget {
-  const _AutoNote(this.text, {this.leadingDot = false, this.expand = false});
+  const _AutoNote(
+    this.text, {
+    this.icon = Icons.auto_awesome,
+    this.leadingDot = false,
+    this.expand = false,
+  });
 
   final String text;
+  final IconData icon;
   final bool leadingDot;
   final bool expand;
 
@@ -407,7 +483,7 @@ class _AutoNote extends StatelessWidget {
           ),
           const SizedBox(width: 4),
         ],
-        Icon(Icons.auto_awesome, size: 13, color: color),
+        Icon(icon, size: 13, color: color),
         const SizedBox(width: 4),
         if (expand) Expanded(child: label) else label,
       ],

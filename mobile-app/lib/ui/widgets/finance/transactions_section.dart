@@ -136,6 +136,7 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
     if (result == null) return;
     // Saving an auto-categorized row as is still confirms the pick.
     if (!tx.isAutoCategorized &&
+        !result.blockTemplate &&
         result.amount == tx.normalizedAmount &&
         result.type == tx.type &&
         result.categoryId == tx.categoryId &&
@@ -153,6 +154,7 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
             categoryId: result.categoryId,
             note: result.note,
             date: result.date,
+            blockTemplate: result.blockTemplate,
           );
     } on NoteTooLongException {
       if (!mounted) return;

@@ -6,6 +6,9 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pawlet/data/categories_repository.dart';
+import 'package:pawlet/data/category_blocks.dart';
+import 'package:pawlet/services/categorization/category_key.dart';
+import 'package:pawlet/ui/settings/blocked_templates_page.dart';
 import 'package:pawlet/data/finance_repository.dart';
 import 'package:pawlet/models/finance/category.dart';
 import 'package:pawlet/data/settings_repository.dart';
@@ -383,7 +386,172 @@ TransactionsPage _daysPage(int page, Map<DateTime, String> nets) =>
       dayNets: nets,
     );
 
+const _blockLabel = "Don't auto-categorize messages like this";
+const _blockedNote = "Messages like this aren't auto-categorized.";
+const _smsBody = 'Paid 30 BDT to Foodpanda on 12 Jan';
+
+TransactionItem _autoSms({bool auto = true}) => TransactionItem(
+  id: 1,
+  messageId: 101,
+  sender: 'ACME',
+  normalizedAmount: '30.00',
+  normalizedCurrency: 'BDT',
+  type: TxType.expense,
+  date: DateTime(2026, 1, 1),
+  categoryId: 5,
+  categoryName: 'Food',
+  categoryArgb: 0xFFE64A19,
+  categoryAuto: auto,
+  message: const SmsText(sender: 'ACME', content: _smsBody),
+);
+
+Override _blockedOverride(List<BlockedTemplate> blocks) =>
+    blockedTemplatesProvider.overrideWith((ref) async => blocks);
+
+Future<_RecordingRepo> _openAutoSheet(
+  WidgetTester tester,
+  TransactionItem tx, {
+  List<BlockedTemplate> blocks = const [],
+}) async {
+  final repo = _RecordingRepo();
+  const cats = [_food, _fun];
+  await _pumpOne(
+    tester,
+    tx,
+    overrides: [
+      financeRepositoryProvider.overrideWithValue(repo),
+      categoriesRepositoryProvider.overrideWithValue(_FakeCategoriesRepo(cats)),
+      categoriesProvider.overrideWith((ref) async => List.of(cats)),
+      _blockedOverride(blocks),
+    ],
+  );
+  await tester.longPress(find.text('ACME'));
+  await tester.pumpAndSettle();
+  await _toStep2(tester);
+  return repo;
+}
+
+BlockedTemplate _blockFor(String content) => BlockedTemplate(
+  key: categoryKey(content)!,
+  sender: 'ACME',
+  content: content,
+  messageDate: DateTime(2026, 1, 1),
+  createdAt: DateTime(2026, 1, 2),
+);
+
+Finder _blockButton() => find.widgetWithText(TextButton, _blockLabel);
+
 void main() {
+  testWidgets('an auto row shows the block button under the automatic '
+      'caption', (tester) async {
+    await _openAutoSheet(tester, _autoSms());
+    expect(find.text(_autoCaption), findsOneWidget);
+    expect(_blockButton(), findsOneWidget);
+  });
+
+  testWidgets('a user row shows no block button', (tester) async {
+    await _openSheet(tester, categorized(), step2: true);
+    expect(_blockButton(), findsNothing);
+  });
+
+  testWidgets('tapping block clears the selection and shows the blocked '
+      'note with Undo', (tester) async {
+    await _openAutoSheet(tester, _autoSms());
+    await tester.tap(_blockButton());
+    await tester.pumpAndSettle();
+    expect(find.text(_blockedNote), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Undo'), findsOneWidget);
+    expect(find.text(_autoCaption), findsNothing);
+    expect(_blockButton(), findsNothing);
+    expect(find.text('Blocked templates →'), findsNothing);
+    expect(
+      tester.widget<CategoryGrid>(find.byType(CategoryGrid)).selectedId,
+      isNull,
+    );
+  });
+
+  testWidgets('Undo restores the selection and the button', (tester) async {
+    await _openAutoSheet(tester, _autoSms());
+    await tester.tap(_blockButton());
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text(_blockedNote), findsNothing);
+    expect(_blockButton(), findsOneWidget);
+    expect(find.text(_autoCaption), findsOneWidget);
+    expect(
+      tester.widget<CategoryGrid>(find.byType(CategoryGrid)).selectedId,
+      5,
+    );
+  });
+
+  testWidgets('saving with a pending block passes blockTemplate: true', (
+    tester,
+  ) async {
+    final repo = await _openAutoSheet(tester, _autoSms());
+    await tester.tap(_blockButton());
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, hasLength(1));
+    expect(repo.calls.single.blockTemplate, isTrue);
+    expect(repo.calls.single.categoryId, isNull);
+  });
+
+  testWidgets('a category picked after blocking is still saved', (
+    tester,
+  ) async {
+    final repo = await _openAutoSheet(tester, _autoSms());
+    await tester.tap(_blockButton());
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CategoryGrid),
+        matching: find.text('Fun'),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.single.blockTemplate, isTrue);
+    expect(repo.calls.single.categoryId, 6);
+  });
+
+  testWidgets('dismissing the sheet with a pending block writes nothing', (
+    tester,
+  ) async {
+    final repo = await _openAutoSheet(tester, _autoSms());
+    await tester.tap(_blockButton());
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.byType(EditTransactionSheet), findsNothing);
+    expect(repo.calls, isEmpty);
+  });
+
+  testWidgets('a row whose template is blocked shows the blocked note '
+      'instead of the deselect hint', (tester) async {
+    await _openAutoSheet(
+      tester,
+      _autoSms(auto: false),
+      blocks: [_blockFor(_smsBody)],
+    );
+    expect(find.text(_blockedNote), findsOneWidget);
+    expect(find.text('Blocked templates →'), findsOneWidget);
+    expect(find.text(_denyHint), findsNothing);
+    expect(_blockButton(), findsNothing);
+  });
+
+  testWidgets('the Blocked templates link opens the page', (tester) async {
+    await _openAutoSheet(
+      tester,
+      _autoSms(auto: false),
+      blocks: [_blockFor(_smsBody)],
+    );
+    await tester.tap(find.text('Blocked templates →'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BlockedTemplatesPage), findsOneWidget);
+  });
   testWidgets('expense edit goes to step 2 with the current category '
       'preselected and saves the pick', (tester) async {
     final repo = await _openSheet(tester, categorized());
