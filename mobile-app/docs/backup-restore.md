@@ -73,6 +73,12 @@ Included:
   lack the `icon` column restores them with the fallback icon, then the default categories (by
   name, ignoring case) get their icons back. See
   [Expense categories](expense-categories.md).
+- The `category_rules` table (learned message-key rules) and `category_key_version`, the key
+  algorithm version at export. On restore the rules are used only if the backup carries them and its
+  `category_key_version` equals the current one (rules whose category is missing are dropped).
+  Otherwise they are discarded and rebuilt from the restored transactions. The `category_auto`
+  column on `transactions` is backed up with the rows. See
+  [Expense categories](expense-categories.md).
 - User settings (the Home and Stats view preferences, including the Stats range and the manual-transfer switch).
 
 Deliberately excluded:
@@ -84,13 +90,14 @@ Deliberately excluded:
   describe how THIS install was delivered and whether THIS device passed attestation,
   so restoring onto another phone must not import them. The new install resolves its
   own values. See [LLM modes](llm-modes.md).
-- **Operational metadata** — the `app_meta` table (e.g. the last-prune timestamp) and
+- **Operational metadata** — the `app_meta` table (e.g. the last-prune timestamp; a restore
+  clears the category-learning marker so the rules can be rebuilt when needed) and
   notification bookkeeping prefs. These are device-local runtime state, not user data.
 
 ## Restore is replace-all
 
 Restore is **not** a merge. It wipes every row in the four core tables and the
-`pairing_rejections` table (always, even when the backup has none), then re-inserts the file's rows
+`pairing_rejections` and `category_rules` tables (always, even when the backup has none), then re-inserts the file's rows
 **with their original IDs preserved**, all inside one database transaction. Preserving IDs
 is what keeps cross-table references valid — a transaction points at its backing message
 and bank, a bill at its message, a transfer at its paired transaction. Settings are
@@ -126,12 +133,14 @@ The file is a UTF-8 JSON object with this shape:
 {
   "pawlet_backup_version": 1,            // must match the supported version
   "exported_at": 1750000000000,          // epoch ms, informational only
+  "category_key_version": 1,             // optional; rules restore only if it matches the app's
   "database": {
     "sms_records":        [ /* row objects */ ],
     "banks":              [ /* row objects */ ],
     "transactions":       [ /* row objects */ ],
     "bills":              [ /* row objects */ ],
-    "pairing_rejections": [ /* row objects */ ]  // optional; omit or empty is fine
+    "pairing_rejections": [ /* row objects */ ], // optional; omit or empty is fine
+    "category_rules":     [ /* row objects */ ]  // optional; see below
   },
   "settings": {                          // optional; omit to reset all settings
     "tx_type_hint_seen": true,
@@ -215,6 +224,7 @@ plus user-entered manual transactions (which have no backing SMS).
 | `created_at` | INTEGER | required, epoch ms |
 | `category_id` | INTEGER | nullable; → `categories.id`. Optional on restore (older backups omit it). A value pointing at a category that does not exist after restore is reset to null |
 | `note` | TEXT | nullable; free text, editable on any transaction. Optional on restore |
+| `category_auto` | INTEGER | `0`/`1`, default `0`; `1` = category set by a learned rule. Optional on restore (older backups omit it); reset to `0` when the category is reset |
 
 **`bills`** — one per message classified as a bill/statement.
 
@@ -242,6 +252,15 @@ plus user-entered manual transactions (which have no backing SMS).
 | `sort_order` | INTEGER | required |
 | `created_at` | INTEGER | required, epoch ms |
 | `icon` | TEXT | icon key, default `category`. Optional on restore (older backups omit it) |
+
+**`category_rules`** — optional; learned message-key rules. See
+[Expense categories](expense-categories.md).
+
+| Column | Type | Notes |
+|---|---|---|
+| `key` | TEXT | primary key; the normalised message key |
+| `category_id` | INTEGER | required; → `categories.id` |
+| `updated_at` | INTEGER | required, epoch ms |
 
 **`pairing_rejections`** — optional; user's "No" answers in pairing review. See
 [Pairing Review](pairing-review.md).

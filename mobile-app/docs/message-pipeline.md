@@ -234,7 +234,9 @@ all (§5):
      recoverable via the Retry button already offered on every failure row.
 3. **Write** (`FinanceWriter`) — persist the result in one DB transaction (balance update
    and row insert commit together or not at all). Returns the category label, or
-   `ignored` when nothing was written. The claim is re-checked under its fencing token
+   `ignored` when nothing was written. A new SMS expense whose message key matches a learned
+   rule is also given that category, marked automatic (see
+   [Expense categories](expense-categories.md)). The claim is re-checked under its fencing token
    immediately before this, because the write is irreversible.
 4. **Mark terminal** — `next_attempt_at` cleared, `processed_at` set. A written record →
    `success` with its category; an `ignored` label → status `ignored` with the matching
