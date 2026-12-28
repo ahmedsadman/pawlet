@@ -44,7 +44,12 @@ class PairingActions {
         }
         await txn.update(
           AppDatabase.transactionsTable,
-          {'type': 'transfer', 'paired_with_id': s.to.id, 'category_id': null},
+          {
+            'type': 'transfer',
+            'paired_with_id': s.to.id,
+            'category_id': null,
+            'category_auto': 0,
+          },
           where: 'id = ?',
           whereArgs: [s.from.id],
         );

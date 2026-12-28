@@ -970,6 +970,27 @@ void main() {
       await db.close();
     });
 
+    test('pairing clears category_auto with the category', () async {
+      final db = await openTestDb();
+      final categoryId = (await db.query('categories', limit: 1)).first['id'];
+      final transfer = await tx(db, amount: '500', type: 'transfer', date: t);
+      final expense = await insertTx(
+        db,
+        messageId: nextMsg(),
+        amount: '500',
+        type: 'expense',
+        date: later,
+        categoryId: categoryId as int,
+        categoryAuto: true,
+      );
+
+      expect(await findAndPairTransferCounterpart(db, transfer), expense);
+      final row = await txRow(db, expense);
+      expect(row['category_id'], isNull);
+      expect(row['category_auto'], 0);
+      await db.close();
+    });
+
     test("auto-pairing clears the funding expense's category", () async {
       final db = await openTestDb();
       final categoryId = (await db.query('categories', limit: 1)).first['id'];

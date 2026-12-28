@@ -200,7 +200,7 @@ void main() {
     );
   });
 
-  Future<int> categorizedOut() async {
+  Future<int> categorizedOut({bool auto = false}) async {
     final cat = (await db.query('categories', limit: 1)).first['id'] as int;
     final out = await insertTx(
       db,
@@ -210,6 +210,7 @@ void main() {
       type: 'expense',
       date: ago(const Duration(hours: 5)),
       categoryId: cat,
+      categoryAuto: auto,
     );
     await tx(city, 'income', '1500', ago(const Duration(hours: 3)));
     return out;
@@ -223,6 +224,18 @@ void main() {
     expect((await row(out))['type'], 'transfer');
     expect((await row(out))['category_id'], isNull);
   });
+
+  test(
+    'accept clears category_auto on the leg whose category it drops',
+    () async {
+      final out = await categorizedOut(auto: true);
+
+      await actions.accept(await only());
+
+      expect((await row(out))['category_id'], isNull);
+      expect((await row(out))['category_auto'], 0);
+    },
+  );
 
   test('undo does not restore a cleared category', () async {
     final out = await categorizedOut();
