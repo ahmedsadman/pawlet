@@ -12,56 +12,60 @@ import 'category_key.dart';
 /// rules and learns again, because those keys no longer match.
 ///
 /// Per key the most-used category wins, ties going to the category on the
-/// newest transaction. Rules that already exist are kept.
-Future<void> runCategoryLearningPass(
-  Database db, {
-  int Function()? nowMs,
-}) async {
-  // Cheap pre-check so the usual launch never takes the exclusive lock.
+/// newest transaction. Rules that already exist are kept. The exclusive lock
+/// is held only for the writes; reading and tallying happen before it.
+Future<void> runCategoryLearningPass(Database db) async {
+  // Cheap pre-check so the usual launch never reads or locks anything.
   final already = await readMetaInt(db, AppDatabase.categoryLearningVersionKey);
   if (already == kCategoryKeyVersion) return;
+
+  // Newest first, so each key's categories are inserted in order of their
+  // newest transaction.
+  final rows = await db.rawQuery(
+    'SELECT t.category_id, s.content '
+    'FROM ${AppDatabase.transactionsTable} t '
+    'JOIN ${AppDatabase.smsTable} s ON s.id = t.message_id '
+    "WHERE t.message_id IS NOT NULL AND t.type = 'expense' "
+    'AND t.category_id IS NOT NULL AND t.category_auto = 0 '
+    'ORDER BY t.date DESC',
+  );
+
+  // key -> category -> count; a map iterates in insertion order.
+  final counts = <String, Map<int, int>>{};
+  for (final row in rows) {
+    final key = categoryKey(row['content'] as String);
+    if (key == null) continue;
+    final category = row['category_id'] as int;
+    counts.update(
+      key,
+      (byCategory) =>
+          byCategory..update(category, (n) => n + 1, ifAbsent: () => 1),
+      ifAbsent: () => {category: 1},
+    );
+  }
+
+  // Replacing only on a strictly greater count leaves ties to the category
+  // seen first, i.e. the one on the newest transaction.
+  final winners = <String, int>{};
+  for (final MapEntry(key: key, value: byCategory) in counts.entries) {
+    var best = byCategory.entries.first;
+    for (final entry in byCategory.entries.skip(1)) {
+      if (entry.value > best.value) best = entry;
+    }
+    winners[key] = best.key;
+  }
+
+  final now = DateTime.now().millisecondsSinceEpoch;
   await db.transaction((txn) async {
     final done = await readMetaInt(txn, AppDatabase.categoryLearningVersionKey);
     if (done == kCategoryKeyVersion) return;
-    if (done != null) {
-      await CategoryRules(txn).clear();
-    }
-
-    final rows = await txn.rawQuery(
-      'SELECT t.category_id, t.date, s.content '
-      'FROM ${AppDatabase.transactionsTable} t '
-      'JOIN ${AppDatabase.smsTable} s ON s.id = t.message_id '
-      "WHERE t.message_id IS NOT NULL AND t.type = 'expense' "
-      'AND t.category_id IS NOT NULL AND t.category_auto = 0',
-    );
-
-    // key -> category -> (count, newest date)
-    final tally = <String, Map<int, ({int count, int newest})>>{};
-    for (final row in rows) {
-      final key = categoryKey(row['content'] as String);
-      if (key == null) continue;
-      final category = row['category_id'] as int;
-      final date = row['date'] as int;
-      final byCategory = tally.putIfAbsent(key, () => {});
-      final seen = byCategory[category];
-      byCategory[category] = (
-        count: (seen?.count ?? 0) + 1,
-        newest: seen == null || date > seen.newest ? date : seen.newest,
-      );
-    }
-
     final rules = CategoryRules(txn);
-    final now = (nowMs ?? () => DateTime.now().millisecondsSinceEpoch)();
-    for (final MapEntry(key: key, value: byCategory) in tally.entries) {
-      final best = byCategory.entries.reduce((a, b) {
-        if (a.value.count != b.value.count) {
-          return a.value.count > b.value.count ? a : b;
-        }
-        return a.value.newest >= b.value.newest ? a : b;
-      });
-      await rules.insertIfAbsent(key, best.key, nowMs: now);
+    if (done != null) await rules.clear();
+    final batch = txn.batch();
+    for (final MapEntry(key: key, value: category) in winners.entries) {
+      await rules.insertIfAbsent(key, category, nowMs: now, batch: batch);
     }
-
+    await batch.commit(noResult: true);
     await writeMetaInt(
       txn,
       AppDatabase.categoryLearningVersionKey,
