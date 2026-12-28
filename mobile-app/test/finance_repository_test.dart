@@ -1111,6 +1111,22 @@ void main() {
       await db.close();
     });
 
+    test('clearing the category on an auto row removes its rule', () async {
+      final db = await openTestDb();
+      final (id, a, _) = await seed(db, auto: true);
+      await CategoryRules(db).upsert(key, a, nowMs: 0);
+      await save(FinanceRepository(db), id);
+      final row = (await db.query(
+        'transactions',
+        where: 'id = ?',
+        whereArgs: [id],
+      )).single;
+      expect(row['category_id'], isNull);
+      expect(row['category_auto'], 0);
+      expect(await CategoryRules(db).lookup(key), isNull);
+      await db.close();
+    });
+
     test(
       'saving an auto row with another category re-points the rule',
       () async {

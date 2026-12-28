@@ -55,17 +55,18 @@ void main() {
 
   test('learns the most-used category per key', () async {
     final (a, b) = (ids[0], ids[1]);
+    await expense('shop alpha 102', b);
     await expense('shop alpha 100', a);
     await expense('shop alpha 101', a);
-    await expense('shop alpha 102', b);
     await runCategoryLearningPass(db);
     expect(await rules.lookup(k), a);
   });
 
   test('a tie goes to the category on the newest transaction', () async {
     final (a, b) = (ids[0], ids[1]);
-    await expense('shop alpha 100', a, date: DateTime(2026, 1, 1));
+    // Newer row inserted first, so neither first-wins nor last-wins passes.
     await expense('shop alpha 101', b, date: DateTime(2026, 2, 1));
+    await expense('shop alpha 100', a, date: DateTime(2026, 1, 1));
     await runCategoryLearningPass(db);
     expect(await rules.lookup(k), b);
   });
