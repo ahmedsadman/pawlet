@@ -4,6 +4,8 @@ import 'package:sqflite/sqflite.dart';
 
 import '../data/database.dart';
 import '../data/settings_repository.dart';
+import 'categorization/category_key.dart';
+import 'categorization/category_learning.dart';
 
 /// Thrown when a backup file cannot be parsed or is not a supported backup.
 class BackupFormatException implements Exception {
@@ -16,13 +18,18 @@ class BackupFormatException implements Exception {
 /// Serializes all local data to a single JSON document and restores it.
 ///
 /// Scope: the four core SQLite tables, the optional pairing rejections, the
-/// expense categories, plus user settings. Secrets (PIN, API key) live in SecureStore and are
+/// expense categories, the learned category rules, plus user settings. Secrets (PIN, API key) live in SecureStore and are
 /// deliberately excluded. Restore is replace-all: existing rows are wiped and
 /// the backup's rows are re-inserted with their original ids (so
 /// `transactions`/`bills` references stay intact), inside one DB transaction.
 /// User settings are applied *after* that transaction commits
 /// (SharedPreferences has no shared transaction); they are non-referential, so
 /// a settings write failing after the DB restore leaves the DB intact.
+///
+/// Learned category rules are restored only when the backup carries them and
+/// was made with the current [kCategoryKeyVersion]; otherwise they are
+/// discarded and rebuilt from the restored transactions. The learning marker
+/// in `app_meta` is not backed up, so it is cleared on that path.
 class BackupService {
   BackupService({required this._db, required this._settings});
 
@@ -51,6 +58,8 @@ class BackupService {
   /// whose category is missing afterwards are reset to uncategorized.
   static const List<String> _preservedTables = [AppDatabase.categoriesTable];
 
+  static const String _rulesTable = AppDatabase.categoryRulesTable;
+
   /// Builds the backup JSON string. [nowMs] is injectable for deterministic
   /// tests; production passes null and the current time is stamped.
   Future<String> exportJson({int? nowMs}) async {
@@ -58,9 +67,11 @@ class BackupService {
     for (final table in [..._tables, ..._optionalTables, ..._preservedTables]) {
       database[table] = await _db.query(table);
     }
+    database[_rulesTable] = await _db.query(_rulesTable);
     return jsonEncode({
       'pawlet_backup_version': backupVersion,
       'exported_at': nowMs ?? DateTime.now().millisecondsSinceEpoch,
+      'category_key_version': kCategoryKeyVersion,
       'database': database,
       'settings': _settings.exportAll(),
     });
@@ -130,6 +141,17 @@ class BackupService {
       ];
     }
 
+    final rawRules = db[_rulesTable];
+    if (rawRules != null && rawRules is! List) {
+      throw BackupFormatException('Backup table "$_rulesTable" is invalid.');
+    }
+    // Keys from another key version would never match what this app produces.
+    final restoreRules =
+        rawRules is List && root['category_key_version'] == kCategoryKeyVersion;
+    final ruleRows = restoreRules
+        ? [for (final row in rawRules) (row as Map).cast<String, Object?>()]
+        : const <Map<String, Object?>>[];
+
     await _db.transaction((txn) async {
       final batch = txn.batch();
       for (final table in [
@@ -148,9 +170,31 @@ class BackupService {
           );
         }
       }
+      batch.delete(_rulesTable);
+      for (final row in ruleRows) {
+        batch.insert(
+          _rulesTable,
+          row,
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
       await batch.commit(noResult: true);
+      if (restoreRules) {
+        await txn.rawDelete(
+          'DELETE FROM $_rulesTable WHERE category_id NOT IN '
+          '(SELECT id FROM ${AppDatabase.categoriesTable})',
+        );
+      } else {
+        // The learning pass below rebuilds the rules from the transactions.
+        await txn.delete(
+          AppDatabase.metaTable,
+          where: 'key = ?',
+          whereArgs: [AppDatabase.categoryLearningVersionKey],
+        );
+      }
       await txn.rawUpdate(
-        'UPDATE ${AppDatabase.transactionsTable} SET category_id = NULL '
+        'UPDATE ${AppDatabase.transactionsTable} '
+        'SET category_id = NULL, category_auto = 0 '
         'WHERE category_id IS NOT NULL AND category_id NOT IN '
         '(SELECT id FROM ${AppDatabase.categoriesTable})',
       );
@@ -162,6 +206,8 @@ class BackupService {
         await AppDatabase.backfillDefaultCategoryIcons(txn);
       }
     });
+
+    await runCategoryLearningPass(_db);
 
     final settings = root['settings'];
     await _settings.importAll(

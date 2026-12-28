@@ -1,14 +1,19 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pawlet/data/app_meta.dart';
+import 'package:pawlet/data/category_rules.dart';
 import 'package:pawlet/data/database.dart';
 import 'package:pawlet/data/settings_repository.dart';
 import 'package:pawlet/services/backup_service.dart';
+import 'package:pawlet/services/categorization/category_key.dart';
 import 'package:pawlet/theme/category_palette.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/db_test_helpers.dart';
+
+Map<String, Object?> _oldRoot = {};
 
 void main() {
   setUpAll(() {
@@ -474,5 +479,177 @@ void main() {
         await dst.close();
       },
     );
+  });
+
+  group('category rules', () {
+    Future<Map<String, Object?>> exported(Database db) async {
+      final json = await BackupService(
+        db: db,
+        settings: await settings(),
+      ).exportJson();
+      return jsonDecode(json) as Map<String, Object?>;
+    }
+
+    Future<void> restore(Database db, Map<String, Object?> root) async {
+      await BackupService(
+        db: db,
+        settings: await settings(),
+      ).importJson(jsonEncode(root));
+    }
+
+    Future<int> firstCategory(Database db) async =>
+        (await db.query(AppDatabase.categoriesTable)).first['id'] as int;
+
+    test('exports category_rules and the key version', () async {
+      final db = await openTestDb();
+      final cat = await firstCategory(db);
+      await CategoryRules(db).upsert('k', cat, nowMs: 5);
+
+      final root = await exported(db);
+      expect(root['category_key_version'], kCategoryKeyVersion);
+      final rules = (root['database'] as Map)[AppDatabase.categoryRulesTable];
+      expect(rules, [
+        {'key': 'k', 'category_id': cat, 'updated_at': 5},
+      ]);
+      await db.close();
+    });
+
+    test('restores rules from a backup with the same key version', () async {
+      final src = await openTestDb();
+      final cat = await firstCategory(src);
+      await CategoryRules(src).upsert('k', cat, nowMs: 5);
+      final root = await exported(src);
+
+      await src.delete(AppDatabase.categoryRulesTable);
+      await restore(src, root);
+
+      expect(await CategoryRules(src).lookup('k'), cat);
+      await src.close();
+    });
+
+    test('drops restored rules whose category is missing', () async {
+      final src = await openTestDb();
+      final cat = await firstCategory(src);
+      await CategoryRules(src).upsert('ok', cat, nowMs: 5);
+      await CategoryRules(src).upsert('gone', 9999, nowMs: 5);
+      final root = await exported(src);
+
+      await src.delete(AppDatabase.categoryRulesTable);
+      await restore(src, root);
+
+      expect(await CategoryRules(src).lookup('ok'), cat);
+      expect(await CategoryRules(src).lookup('gone'), isNull);
+      await src.close();
+    });
+
+    Future<(Database, int, String)> staleDbAndOldBackup() async {
+      final src = await openTestDb();
+      final cat = await firstCategory(src);
+      const content = 'Purchase BDT 10.00 at SHOP';
+      final msg = await insertSms(src, sender: 'B', content: content, ts: 1);
+      await insertTx(
+        src,
+        messageId: msg,
+        amount: '10.00',
+        type: 'expense',
+        date: DateTime(2026, 1, 1),
+        categoryId: cat,
+      );
+      final root = await exported(src);
+      root.remove('category_key_version');
+      (root['database'] as Map).remove(AppDatabase.categoryRulesTable);
+      await src.close();
+
+      final dst = await openTestDb();
+      await CategoryRules(dst).upsert('stale', cat, nowMs: 1);
+      await writeMetaInt(
+        dst,
+        AppDatabase.categoryLearningVersionKey,
+        kCategoryKeyVersion,
+      );
+      addTearDown(dst.close);
+      _oldRoot = root;
+      return (dst, cat, categoryKey(content)!);
+    }
+
+    test('a backup without rules clears current rules and rebuilds them '
+        'from restored transactions', () async {
+      final (dst, cat, key) = await staleDbAndOldBackup();
+      await restore(dst, _oldRoot);
+
+      final rules = CategoryRules(dst);
+      expect(await rules.lookup('stale'), isNull);
+      expect(await rules.lookup(key), cat);
+      expect(
+        await readMetaInt(dst, AppDatabase.categoryLearningVersionKey),
+        kCategoryKeyVersion,
+      );
+    });
+
+    test('a backup with an older key version is treated as having no '
+        'rules', () async {
+      final (dst, cat, key) = await staleDbAndOldBackup();
+      _oldRoot['category_key_version'] = kCategoryKeyVersion - 1;
+      (_oldRoot['database'] as Map)[AppDatabase.categoryRulesTable] = [
+        {'key': 'old', 'category_id': cat, 'updated_at': 1},
+      ];
+      await restore(dst, _oldRoot);
+
+      final rules = CategoryRules(dst);
+      expect(await rules.lookup('old'), isNull);
+      expect(await rules.lookup('stale'), isNull);
+      expect(await rules.lookup(key), cat);
+    });
+
+    test('restored orphaned categories also clear category_auto', () async {
+      final src = await openTestDb();
+      final msg = await insertSms(src, sender: 'X', ts: 1);
+      await insertTx(
+        src,
+        messageId: msg,
+        amount: '1.00',
+        type: 'expense',
+        date: DateTime(2026, 1, 1),
+        categoryId: 999,
+        categoryAuto: true,
+      );
+      final root = await exported(src);
+
+      final dst = await openTestDb();
+      await restore(dst, root);
+
+      final row = (await dst.query(AppDatabase.transactionsTable)).single;
+      expect(row['category_id'], isNull);
+      expect(row['category_auto'], 0);
+      await src.close();
+      await dst.close();
+    });
+
+    test('an old backup without category_auto restores rows as 0', () async {
+      final src = await openTestDb();
+      final msg = await insertSms(src, sender: 'X', ts: 1);
+      await insertTx(
+        src,
+        messageId: msg,
+        amount: '1.00',
+        type: 'expense',
+        date: DateTime(2026, 1, 1),
+        categoryId: await firstCategory(src),
+        categoryAuto: true,
+      );
+      final root = await exported(src);
+      for (final row
+          in (root['database'] as Map)[AppDatabase.transactionsTable] as List) {
+        (row as Map).remove('category_auto');
+      }
+
+      final dst = await openTestDb();
+      await restore(dst, root);
+
+      final row = (await dst.query(AppDatabase.transactionsTable)).single;
+      expect(row['category_auto'], 0);
+      await src.close();
+      await dst.close();
+    });
   });
 }
