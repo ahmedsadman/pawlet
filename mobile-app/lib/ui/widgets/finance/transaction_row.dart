@@ -71,6 +71,7 @@ class TransactionRow extends StatelessWidget {
                           if (tx.isCategorized && tx.isCreditCard)
                             const _MetaIcon(_card),
                           if (tx.billId != null) const _MetaIcon(_bill),
+                          if (tx.isAutoCategorized) const _MetaIcon(_auto),
                           Flexible(
                             child: Text(
                               tx.isTitledByNote ? '${tx.sender} · $when' : when,
@@ -207,6 +208,10 @@ const _Glyph _bank = (icon: Icons.account_balance_outlined, label: 'Bank');
 const _Glyph _bill = (
   icon: Icons.receipt_long_outlined,
   label: 'Linked to a bill',
+);
+const _Glyph _auto = (
+  icon: Icons.auto_awesome,
+  label: 'Categorized automatically',
 );
 
 /// Where an uncategorized row came from, in precedence order.

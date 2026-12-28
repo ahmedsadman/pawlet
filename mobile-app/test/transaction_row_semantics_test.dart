@@ -62,4 +62,42 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('Credit card')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('Linked to a bill')), findsOneWidget);
   });
+
+  TransactionItem row({bool auto = false, String? type}) => TransactionItem(
+    id: 3,
+    messageId: 7,
+    bankAccountType: type,
+    sender: 'BANK',
+    normalizedAmount: '30.00',
+    normalizedCurrency: 'BDT',
+    type: TxType.expense,
+    date: DateTime(2026, 1, 1),
+    categoryId: 5,
+    categoryName: 'Food',
+    categoryArgb: 0xFFE64A19,
+    categoryAuto: auto,
+  );
+
+  testWidgets('an auto-categorized row shows the sparkle on line two', (
+    tester,
+  ) async {
+    await _pump(tester, row(auto: true));
+    expect(find.byIcon(Icons.auto_awesome), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('Categorized automatically')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a user-categorized row shows no sparkle', (tester) async {
+    await _pump(tester, row());
+    expect(find.byIcon(Icons.auto_awesome), findsNothing);
+  });
+
+  testWidgets('the sparkle follows the card icon', (tester) async {
+    await _pump(tester, row(auto: true, type: 'credit'));
+    final card = tester.getTopLeft(find.byIcon(Icons.credit_card_outlined));
+    final spark = tester.getTopLeft(find.byIcon(Icons.auto_awesome));
+    expect(card.dx, lessThan(spark.dx));
+  });
 }

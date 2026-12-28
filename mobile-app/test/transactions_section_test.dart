@@ -178,6 +178,24 @@ TransactionItem categorized() => TransactionItem(
   categoryArgb: 0xFFE64A19,
 );
 
+TransactionItem autoCategorized() => TransactionItem(
+  id: 1,
+  messageId: 101,
+  sender: 'ACME',
+  normalizedAmount: '30.00',
+  normalizedCurrency: 'BDT',
+  type: TxType.expense,
+  date: DateTime(2026, 1, 1),
+  categoryId: 5,
+  categoryName: 'Food',
+  categoryArgb: 0xFFE64A19,
+  categoryAuto: true,
+);
+
+const _autoCaption =
+    'Category was selected automatically based on previous data';
+const _denyHint = 'Tap the selected category again to leave it uncategorized.';
+
 Future<void> _toStep2(WidgetTester tester) async {
   await _tapButton(tester, 'Select Category →');
 }
@@ -422,6 +440,63 @@ void main() {
       (w) => w is CategoryAvatar && w.size == 26,
     );
     expect(sheetAvatar, findsOneWidget);
+  });
+
+  testWidgets('step 1 marks an automatic category', (tester) async {
+    await _pumpEdit(tester, autoCategorized());
+    await tester.longPress(find.text('ACME'));
+    await tester.pumpAndSettle();
+    expect(_inSheet(find.text('Set automatically')), findsOneWidget);
+    expect(find.text('Currently: Food'), findsOneWidget);
+  });
+
+  testWidgets('step 2 shows the automatic caption instead of the deselect '
+      'hint', (tester) async {
+    await _pumpEdit(tester, autoCategorized());
+    await tester.longPress(find.text('ACME'));
+    await tester.pumpAndSettle();
+    await _toStep2(tester);
+    expect(find.text(_autoCaption), findsOneWidget);
+    expect(find.text(_denyHint), findsNothing);
+  });
+
+  testWidgets('picking another category brings back the deselect hint', (
+    tester,
+  ) async {
+    await _pumpEdit(tester, autoCategorized());
+    await tester.longPress(find.text('ACME'));
+    await tester.pumpAndSettle();
+    await _toStep2(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CategoryGrid),
+        matching: find.text('Fun'),
+      ),
+    );
+    await tester.pump();
+    expect(find.text(_autoCaption), findsNothing);
+    expect(find.text(_denyHint), findsOneWidget);
+  });
+
+  testWidgets('a user row keeps the deselect hint', (tester) async {
+    await _pumpEdit(tester, categorized());
+    await tester.longPress(find.text('ACME'));
+    await tester.pumpAndSettle();
+    await _toStep2(tester);
+    expect(find.text(_denyHint), findsOneWidget);
+    expect(find.text(_autoCaption), findsNothing);
+    expect(_inSheet(find.text('Set automatically')), findsNothing);
+  });
+
+  testWidgets('saving an unchanged auto row still writes', (tester) async {
+    final repo = await _pumpEdit(tester, autoCategorized());
+    await tester.longPress(find.text('ACME'));
+    await tester.pumpAndSettle();
+    await _toStep2(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, hasLength(1));
+    expect(repo.calls.single.categoryId, 5);
   });
 
   testWidgets('step 1 shows no current category for an uncategorized row', (
