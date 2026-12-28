@@ -442,10 +442,6 @@ class FinanceRepository {
         bankId: row['bank_id'] as int?,
       );
       final newCategory = ok ? categoryId : null;
-      // Only SMS expenses teach (see the category learning spec).
-      final key = messageId != null && type == TxType.expense && content != null
-          ? categoryKey(content)
-          : null;
       await txn.update(
         AppDatabase.transactionsTable,
         {
@@ -462,17 +458,19 @@ class FinanceRepository {
         where: 'id = ?',
         whereArgs: [id],
       );
+      // Only SMS expenses teach (see the category learning spec). A message
+      // row implies content, as the join is on its message.
+      if (type != TxType.expense || content == null) return;
+      if (newCategory == oldCategory && !wasAuto) return;
+      final key = categoryKey(content);
       if (key == null) return;
-      final rules = CategoryRules(txn);
-      if (newCategory != null && (wasAuto || newCategory != oldCategory)) {
-        await rules.upsert(
-          key,
-          newCategory,
-          nowMs: DateTime.now().millisecondsSinceEpoch,
-        );
-      } else if (newCategory == null && oldCategory != null) {
-        await rules.deleteIfPointsAt(key, oldCategory);
-      }
+      await CategoryRules(txn).applyUserPick(
+        key: key,
+        oldCategory: oldCategory,
+        newCategory: newCategory,
+        wasAuto: wasAuto,
+        nowMs: DateTime.now().millisecondsSinceEpoch,
+      );
     });
   }
 

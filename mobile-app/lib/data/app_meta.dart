@@ -22,6 +22,11 @@ Future<void> writeMetaInt(DatabaseExecutor db, String key, int value) async {
   }, conflictAlgorithm: ConflictAlgorithm.replace);
 }
 
+/// Removes [key] from `app_meta`.
+Future<void> deleteMeta(DatabaseExecutor db, String key) async {
+  await db.delete(AppDatabase.metaTable, where: 'key = ?', whereArgs: [key]);
+}
+
 /// One upload's throttle and backoff stamps in `app_meta`, shared by every
 /// isolate so they all honour one schedule.
 class UploadSchedule {
