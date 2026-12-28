@@ -18,8 +18,8 @@ class BackupFormatException implements Exception {
 /// Serializes all local data to a single JSON document and restores it.
 ///
 /// Scope: the four core SQLite tables, the optional pairing rejections, the
-/// expense categories, the learned category rules, plus user settings. Secrets (PIN, API key) live in SecureStore and are
-/// deliberately excluded. Restore is replace-all: existing rows are wiped and
+/// expense categories, the learned category rules, plus user settings. Secrets
+/// (PIN, API key) live in SecureStore and are deliberately excluded. Restore is replace-all: existing rows are wiped and
 /// the backup's rows are re-inserted with their original ids (so
 /// `transactions`/`bills` references stay intact), inside one DB transaction.
 /// User settings are applied *after* that transaction commits
