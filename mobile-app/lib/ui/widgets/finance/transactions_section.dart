@@ -122,9 +122,9 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
     ref.read(settingsRepositoryProvider).setTxTypeHintSeen(true);
   }
 
-  /// Long-press handler: edit the transaction's amount, type and category in a
-  /// bottom sheet (the bank/note is read-only), persist, then refresh so totals/trends
-  /// recompute. Also retires the one-time hint.
+  /// Long-press handler: edit the transaction's amount, type, category, note
+  /// and (manual rows only) day in a bottom sheet, persist, then refresh so
+  /// totals/trends recompute. Also retires the one-time hint.
   Future<void> _editTransaction(TransactionItem tx) async {
     _markHintSeen();
     final result = await showModalBottomSheet<EditTransactionResult>(
@@ -137,7 +137,8 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
     if (result.amount == tx.normalizedAmount &&
         result.type == tx.type &&
         result.categoryId == tx.categoryId &&
-        result.note == tx.note) {
+        result.note == tx.note &&
+        result.date == tx.date) {
       return;
     }
     try {
@@ -149,6 +150,7 @@ class _TransactionsSectionState extends ConsumerState<TransactionsSection> {
             type: result.type,
             categoryId: result.categoryId,
             note: result.note,
+            date: result.date,
           );
     } on NoteTooLongException {
       if (!mounted) return;

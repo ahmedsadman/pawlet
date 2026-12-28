@@ -16,6 +16,7 @@ import '../categories/category_step.dart';
 import '../keyboard_inset.dart';
 import 'amount_display.dart';
 import 'amount_keypad.dart';
+import 'date_pill.dart';
 import 'note_mode_editor.dart';
 import 'note_pill.dart';
 
@@ -25,12 +26,14 @@ typedef EditTransactionResult = ({
   TxType type,
   int? categoryId,
   String? note,
+  DateTime date,
 });
 
-/// Bottom sheet to edit a transaction's amount, type, category and note, in two
-/// steps like the add sheet. Step 1 holds amount, note and type; rows that can
-/// carry a category continue to step 2 to pick it, others save from step 1. The
-/// bank, when there is one, is a read-only line.
+/// Bottom sheet to edit a transaction's amount, type, day, category and note, in
+/// two steps like the add sheet. Step 1 holds amount, type, day and note; rows
+/// that can carry a category continue to step 2 to pick it, others save from
+/// step 1. The bank, when there is one, is a read-only line. The day can only
+/// change on manual rows; SMS rows show theirs greyed out.
 ///
 /// The amount opens as a card; tapping it shows the calculator keypad, whose
 /// first digit replaces the saved amount while an operator continues from it.
@@ -49,6 +52,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
   late final TextEditingController _note;
   late TxType _type;
   int? _categoryId;
+  late DateTime _date = widget.tx.date;
   int _step = 0;
 
   /// Keypad input, starting from the saved amount rounded to 2 places.
@@ -148,6 +152,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
       type: _type,
       categoryId: categoryId,
       note: note.isEmpty ? null : note,
+      date: _date,
     ));
   }
 
@@ -272,12 +277,22 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
       onSelectionChanged: (s) => setState(() => _type = s.first),
     ),
     const SizedBox(height: 10),
-    Align(
-      alignment: Alignment.centerLeft,
-      child: NotePill(
-        note: _note.text,
-        onTap: () => setState(() => _noteMode = true),
-      ),
+    Row(
+      children: [
+        DatePill(
+          date: _date,
+          onChanged: widget.tx.isManual
+              ? (d) => setState(() => _date = d)
+              : null,
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: NotePill(
+            note: _note.text,
+            onTap: () => setState(() => _noteMode = true),
+          ),
+        ),
+      ],
     ),
     if (current != null && !_keypadOpen) ...[
       const SizedBox(height: 16),
@@ -318,7 +333,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
             title:
                 '${_typeLabel(_type)} · '
                 '${formatMoney(amount, widget.tx.normalizedCurrency)} · '
-                '${dateLabel(widget.tx.date)}',
+                '${dateLabel(_date)}',
             onBack: () => _goToStep(0),
           ),
           const SizedBox(height: 8),
