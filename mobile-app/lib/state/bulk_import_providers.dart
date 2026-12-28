@@ -19,7 +19,11 @@ final bulkImportServiceProvider = Provider<BulkImportService>((ref) {
     smsRepository: services.smsRepository,
     banksRepository: services.banksRepository,
     local: services.localClassifier,
-    financeWriter: FinanceWriter(db),
+    financeWriter: FinanceWriter(
+      db,
+      autoCategorizeEnabled: () async =>
+          ref.read(settingsRepositoryProvider).autoCategorizeEnabled,
+    ),
     financeMatcher: FinanceMatcher(db),
     usdRate: services.exchangeRate.usdToBdt,
     recordScan: (at) => ref

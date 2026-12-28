@@ -128,6 +128,27 @@ void main() {
     });
   });
 
+  group('autoCategorizeEnabled', () {
+    test('autoCategorizeEnabled defaults to on', () async {
+      final r = await repo();
+      expect(r.autoCategorizeEnabled, isTrue);
+    });
+
+    test('autoCategorizeEnabled round-trips through backup', () async {
+      final r = await repo();
+      await r.setAutoCategorizeEnabled(false);
+      final snap = r.exportAll();
+      expect(snap['auto_categorize_enabled'], false);
+
+      await r.setAutoCategorizeEnabled(true);
+      await r.importAll(snap);
+      expect(r.autoCategorizeEnabled, isFalse);
+
+      await r.importAll(const {});
+      expect(r.autoCategorizeEnabled, isTrue);
+    });
+  });
+
   group('install-scoped LLM flags', () {
     test('both default to false', () async {
       SharedPreferences.setMockInitialValues({});

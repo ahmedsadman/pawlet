@@ -14,11 +14,15 @@ import '../llm/llm_provider.dart';
 /// updates, strict credit-card bills). Returns the category label to store on
 /// the SMS row: `transaction` | `bill` | `ignored`.
 class FinanceWriter {
-  FinanceWriter(this._db, {int Function()? nowMs})
+  FinanceWriter(this._db, {int Function()? nowMs, this._autoCategorizeEnabled})
     : _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
 
   final Database _db;
   final int Function() _nowMs;
+
+  /// The user's auto-categorisation switch, asked once per [apply] (before the
+  /// transaction opens). Null means always on.
+  final Future<bool> Function()? _autoCategorizeEnabled;
 
   /// Applies the outcome in a single DB transaction so the balance update and
   /// the row insert commit together (or not at all).
@@ -27,9 +31,10 @@ class FinanceWriter {
     required ClassificationOutcome outcome,
     required List<Bank> banks,
     required String currency,
-  }) {
+  }) async {
+    final autoCategorize = await _autoCategorizeEnabled?.call() ?? true;
     return _db.transaction<String>(
-      (txn) => _apply(txn, record, outcome, banks, currency),
+      (txn) => _apply(txn, record, outcome, banks, currency, autoCategorize),
     );
   }
 
@@ -39,6 +44,7 @@ class FinanceWriter {
     ClassificationOutcome outcome,
     List<Bank> banks,
     String currency,
+    bool autoCategorize,
   ) async {
     switch (outcome.category) {
       case SmsCategory.transaction:
@@ -48,6 +54,7 @@ class FinanceWriter {
           outcome.transaction ?? const MetadataResult(),
           banks,
           currency,
+          autoCategorize,
         );
         return wrote ? 'transaction' : 'ignored';
       case SmsCategory.bill:
@@ -72,6 +79,7 @@ class FinanceWriter {
     MetadataResult meta,
     List<Bank> banks,
     String currency,
+    bool autoCategorize,
   ) async {
     if (meta.amount == null || meta.transactionType == null) return false;
     if (await _exists(db, AppDatabase.transactionsTable, record.id!)) {
@@ -83,7 +91,7 @@ class FinanceWriter {
     await _maybeUpdateBalance(db, bank, meta, record, currency);
 
     int? categoryId;
-    if (meta.transactionType == 'expense') {
+    if (autoCategorize && meta.transactionType == 'expense') {
       final key = categoryKey(record.content);
       if (key != null) categoryId = await CategoryRules(db).lookup(key);
     }

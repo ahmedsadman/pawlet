@@ -24,6 +24,7 @@ class SettingsRepository {
   static const _kBulkImportOffered = 'bulk_import_offered';
   static const _kLastInboxScanAt = 'last_inbox_scan_at';
   static const _kLlmEnabled = 'llm_enabled';
+  static const _kAutoCategorizeEnabled = 'auto_categorize_enabled';
   static const _kInstalledFromPlay = 'installed_from_play';
   static const _kAttestationIneligible = 'attestation_ineligible';
   static const _kAttestationIneligibleSince = 'attestation_ineligible_since';
@@ -122,6 +123,16 @@ class SettingsRepository {
   bool get llmEnabled => _prefs.getBool(_kLlmEnabled) ?? true;
   Future<void> setLlmEnabled(bool value) => _prefs.setBool(_kLlmEnabled, value);
 
+  /// Whether new SMS expenses are categorised from learned rules. Off skips
+  /// the rule lookup; the rules themselves are kept.
+  ///
+  /// A user choice rather than install state, so it is part of Backup &
+  /// Restore: a restore that lacks it resets it to on.
+  bool get autoCategorizeEnabled =>
+      _prefs.getBool(_kAutoCategorizeEnabled) ?? true;
+  Future<void> setAutoCategorizeEnabled(bool value) =>
+      _prefs.setBool(_kAutoCategorizeEnabled, value);
+
   /// Cached install source. The platform channel that reads it is served by
   /// MainActivity, which does not exist in the WorkManager and background-SMS
   /// isolates — they would always see "not from Play" and resolve a different
@@ -215,6 +226,7 @@ class SettingsRepository {
     _kHistoryHintSeen,
     _kBillActionsHintSeen,
     _kLlmEnabled,
+    _kAutoCategorizeEnabled,
     _kManualTransferDefault,
   ];
 

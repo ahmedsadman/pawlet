@@ -255,7 +255,15 @@ class AppServices {
       smsRepository: smsRepository,
       banksRepository: banksRepository,
       classifier: Classifier(llmProvider, local: localClassifier),
-      financeWriter: FinanceWriter(database),
+      financeWriter: FinanceWriter(
+        database,
+        // Re-read from fresh prefs like llmAllowed: the switch can change in
+        // the UI isolate while a background isolate's bundle lives on.
+        autoCategorizeEnabled: () async {
+          await prefs.reload();
+          return settings.autoCategorizeEnabled;
+        },
+      ),
       isOnline: connectivity.isOnline,
       // Offline, a fetch can only burn the 15s timeout on a request that cannot
       // succeed, on a path an incoming SMS drives synchronously — serve

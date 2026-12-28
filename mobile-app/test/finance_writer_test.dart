@@ -588,6 +588,61 @@ void main() {
       );
     }
 
+    test('switch off leaves a matching expense uncategorised', () async {
+      final db = await openTestDb();
+      await CategoryRules(
+        db,
+      ).upsert(categoryKey(shop)!, (await categoryIds(db)).first, nowMs: 0);
+      final rec = await seedSms(db, sender: 'CHK', content: shop);
+      await FinanceWriter(
+        db,
+        nowMs: () => 0,
+        autoCategorizeEnabled: () async => false,
+      ).apply(
+        record: rec,
+        outcome: tx(
+          const MetadataResult(amount: '50', transactionType: 'expense'),
+        ),
+        banks: const [],
+        currency: 'BDT',
+      );
+      final row = (await db.query('transactions')).single;
+      expect(row['category_id'], isNull);
+      expect(row['category_auto'], 0);
+      await db.close();
+    });
+
+    test('the switch is read on every apply', () async {
+      final db = await openTestDb();
+      final id = (await categoryIds(db)).first;
+      await CategoryRules(db).upsert(categoryKey(shop)!, id, nowMs: 0);
+      final answers = [false, true];
+      final w = FinanceWriter(
+        db,
+        nowMs: () => 0,
+        autoCategorizeEnabled: () async => answers.removeAt(0),
+      );
+      for (final content in [
+        'Purchase BDT 120.00 at GREEN GROCER on 29-Aug-26',
+        'Purchase BDT 130.00 at GREEN GROCER on 30-Aug-26',
+      ]) {
+        final rec = await seedSms(db, sender: 'CHK', content: content);
+        await w.apply(
+          record: rec,
+          outcome: tx(
+            const MetadataResult(amount: '50', transactionType: 'expense'),
+          ),
+          banks: const [],
+          currency: 'BDT',
+        );
+      }
+      final rows = await db.query('transactions', orderBy: 'id');
+      expect(rows[0]['category_id'], isNull);
+      expect(rows[1]['category_id'], id);
+      expect(rows[1]['category_auto'], 1);
+      await db.close();
+    });
+
     test('content with no key (numbers only) is not categorised', () async {
       final db = await openTestDb();
       final row = await applyType(db, 'expense', '1234 5678.90');
