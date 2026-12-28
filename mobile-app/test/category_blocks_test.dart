@@ -104,7 +104,14 @@ void main() {
     await blocks.remove('k');
     await rules.upsert('k', ids[1], nowMs: 1);
     await blocks.add(_t('k'));
-    expect(await rules.lookup('k'), isNull);
+    expect(
+      await db.query(
+        AppDatabase.categoryRulesTable,
+        where: 'key = ?',
+        whereArgs: ['k'],
+      ),
+      isEmpty,
+    );
   });
 
   test('rekey recomputes keys and drops null keys', () async {
