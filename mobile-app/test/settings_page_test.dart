@@ -648,4 +648,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(BlockedTemplatesPage), findsOneWidget);
   });
+
+  testWidgets('Undo still works after leaving the blocked templates page', (
+    tester,
+  ) async {
+    final (widget, _) = await _app(const []);
+    await tester.pumpWidget(widget);
+    await tester.pump();
+
+    await tester.tap(find.text('Blocked templates'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unblock').first);
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('1'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('2'), findsOneWidget);
+  });
 }
