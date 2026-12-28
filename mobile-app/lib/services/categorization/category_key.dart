@@ -16,9 +16,9 @@ final _monthBeforeDigit = RegExp('(?<![a-z])(?:$_months)(?=$_sep\\d)');
 final _clockSuffix = RegExp(
   r'(?<=\d)\s*(?:am|pm)(?![a-z])(?:\s*(?:bst|gmt|utc|ist)(?![a-z]))?',
 );
-final _word = RegExp(r'[\p{L}\p{M}\p{N}]+', unicode: true);
-final _wordPart = RegExp(r'[\p{L}\p{M}]+|\p{N}+', unicode: true);
-final _digit = RegExp(r'\p{N}', unicode: true);
+
+// Letter runs (group 1) are kept; digit runs only separate words.
+final _token = RegExp(r'([\p{L}\p{M}]+)|\p{N}+', unicode: true);
 
 /// Turns an SMS body into a key that stays the same across messages from the
 /// same merchant, so a category the user picked once can be reused.
@@ -38,12 +38,6 @@ String? categoryKey(String content) {
       .replaceAll(_monthAfterDigit, ' ')
       .replaceAll(_monthBeforeDigit, ' ')
       .replaceAll(_clockSuffix, ' ');
-  final words = <String>[];
-  for (final word in _word.allMatches(text)) {
-    for (final part in _wordPart.allMatches(word.group(0)!)) {
-      final p = part.group(0)!;
-      if (!_digit.hasMatch(p)) words.add(p);
-    }
-  }
+  final words = [for (final m in _token.allMatches(text)) ?m.group(1)];
   return words.isEmpty ? null : words.join(' ');
 }
