@@ -135,7 +135,7 @@ void main() {
     expect(all.single.content, 'same y');
   });
 
-  test('purgeRules removes rules for blocked keys only', () async {
+  test('deleteBlocked removes rules for blocked keys only', () async {
     await rules.upsert('blocked', ids[1], nowMs: 1);
     await rules.upsert('free', ids[1], nowMs: 1);
     await db.insert(AppDatabase.categoryBlocksTable, {
@@ -145,7 +145,7 @@ void main() {
       'message_date': 1,
       'created_at': 1,
     });
-    await blocks.purgeRules();
+    await rules.deleteBlocked();
     final left = await db.query(AppDatabase.categoryRulesTable);
     expect(left.map((r) => r['key']), ['free']);
   });

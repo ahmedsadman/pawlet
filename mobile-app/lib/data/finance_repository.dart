@@ -484,7 +484,6 @@ class FinanceRepository {
         return;
       }
       if (newCategory == oldCategory && !wasAuto) return;
-      if (await blocks.isBlocked(key)) return;
       await CategoryRules(txn).applyUserPick(
         key: key,
         oldCategory: oldCategory,

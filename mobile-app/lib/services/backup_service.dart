@@ -225,7 +225,7 @@ class BackupService {
           await blockStore.rekey(categoryKey);
         }
       }
-      await CategoryBlocks(txn).purgeRules();
+      await CategoryRules(txn).deleteBlocked();
       await txn.rawUpdate(
         'UPDATE ${AppDatabase.transactionsTable} '
         'SET ${AppDatabase.clearedCategorySql} '
