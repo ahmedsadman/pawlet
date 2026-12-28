@@ -111,12 +111,7 @@ void main() {
         categoryId: groceryId,
       );
       await r.delete(groceryId);
-      final rows = await db.query(
-        AppDatabase.transactionsTable,
-        where: 'id = ?',
-        whereArgs: [txId],
-      );
-      expect(rows.single['category_id'], isNull);
+      expect((await txRow(db, txId))['category_id'], isNull);
       expect(await r.list(), hasLength(kDefaultCategories.length - 1));
     });
 
@@ -141,11 +136,7 @@ void main() {
 
       await r.delete(c);
 
-      final row = (await db.query(
-        AppDatabase.transactionsTable,
-        where: 'id = ?',
-        whereArgs: [txId],
-      )).single;
+      final row = await txRow(db, txId);
       expect(row['category_id'], isNull);
       expect(row['category_auto'], 0);
       final left = await db.query(AppDatabase.categoryRulesTable);

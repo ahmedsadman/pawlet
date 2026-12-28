@@ -18,10 +18,7 @@ void main() {
   setUp(() async {
     db = await openTestDb();
     rules = CategoryRules(db);
-    ids = [
-      for (final r in await db.query('categories', orderBy: 'id'))
-        r['id'] as int,
-    ];
+    ids = await categoryIds(db);
   });
 
   tearDown(() => db.close());

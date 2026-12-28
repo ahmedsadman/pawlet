@@ -25,10 +25,7 @@ void main() {
   setUp(() async {
     db = await openTestDb();
     rules = CategoryRules(db);
-    ids = [
-      for (final r in await db.query('categories', orderBy: 'id'))
-        r['id'] as int,
-    ];
+    ids = await categoryIds(db);
   });
 
   tearDown(() => db.close());
@@ -120,8 +117,8 @@ void main() {
   });
 
   test('the safe variant swallows errors', () async {
-    await db.close();
-    await runCategoryLearningPassSafely(db);
-    db = await openTestDb();
+    final closed = await openTestDb();
+    await closed.close();
+    await expectLater(runCategoryLearningPassSafely(closed), completes);
   });
 }

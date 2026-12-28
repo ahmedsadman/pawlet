@@ -165,7 +165,7 @@ Finder _segment(String label) => find.descendant(
   matching: find.text(label),
 );
 
-TransactionItem categorized() => TransactionItem(
+TransactionItem categorized({bool categoryAuto = false}) => TransactionItem(
   id: 1,
   messageId: 101,
   sender: 'ACME',
@@ -176,25 +176,26 @@ TransactionItem categorized() => TransactionItem(
   categoryId: 5,
   categoryName: 'Food',
   categoryArgb: 0xFFE64A19,
-);
-
-TransactionItem autoCategorized() => TransactionItem(
-  id: 1,
-  messageId: 101,
-  sender: 'ACME',
-  normalizedAmount: '30.00',
-  normalizedCurrency: 'BDT',
-  type: TxType.expense,
-  date: DateTime(2026, 1, 1),
-  categoryId: 5,
-  categoryName: 'Food',
-  categoryArgb: 0xFFE64A19,
-  categoryAuto: true,
+  categoryAuto: categoryAuto,
 );
 
 const _autoCaption =
     'Category was selected automatically based on previous data';
 const _denyHint = 'Tap the selected category again to leave it uncategorized.';
+
+/// Pumps the edit sheet for [tx] and long-presses its row open; with [step2]
+/// it also moves on to the category step.
+Future<_RecordingRepo> _openSheet(
+  WidgetTester tester,
+  TransactionItem tx, {
+  bool step2 = false,
+}) async {
+  final repo = await _pumpEdit(tester, tx);
+  await tester.longPress(find.text('ACME'));
+  await tester.pumpAndSettle();
+  if (step2) await _toStep2(tester);
+  return repo;
+}
 
 Future<void> _toStep2(WidgetTester tester) async {
   await _tapButton(tester, 'Select Category →');
@@ -382,9 +383,7 @@ TransactionsPage _daysPage(int page, Map<DateTime, String> nets) =>
 void main() {
   testWidgets('expense edit goes to step 2 with the current category '
       'preselected and saves the pick', (tester) async {
-    final repo = await _pumpEdit(tester, categorized());
-    await tester.longPress(find.text('ACME'));
-    await tester.pumpAndSettle();
+    final repo = await _openSheet(tester, categorized());
 
     expect(find.byType(CategoryGrid), findsNothing);
     await _toStep2(tester);
@@ -416,10 +415,7 @@ void main() {
 
   testWidgets('step 2 title shows type, amount and date; Back returns to '
       'step 1', (tester) async {
-    await _pumpEdit(tester, categorized());
-    await tester.longPress(find.text('ACME'));
-    await tester.pumpAndSettle();
-    await _toStep2(tester);
+    await _openSheet(tester, categorized(), step2: true);
     expect(find.textContaining('Expense · '), findsOneWidget);
     expect(find.textContaining('30.00'), findsWidgets);
 
@@ -431,9 +427,7 @@ void main() {
   });
 
   testWidgets('step 1 shows the current category', (tester) async {
-    await _pumpEdit(tester, categorized());
-    await tester.longPress(find.text('ACME'));
-    await tester.pumpAndSettle();
+    await _openSheet(tester, categorized());
     expect(find.text('Currently: Food'), findsOneWidget);
     // The row's own 38px avatar stays behind the sheet; the sheet's is 26px.
     final sheetAvatar = find.byWidgetPredicate(
@@ -443,19 +437,14 @@ void main() {
   });
 
   testWidgets('step 1 marks an automatic category', (tester) async {
-    await _pumpEdit(tester, autoCategorized());
-    await tester.longPress(find.text('ACME'));
-    await tester.pumpAndSettle();
+    await _openSheet(tester, categorized(categoryAuto: true));
     expect(_inSheet(find.text('Set automatically')), findsOneWidget);
     expect(find.text('Currently: Food'), findsOneWidget);
   });
 
   testWidgets('step 2 shows the automatic caption instead of the deselect '
       'hint', (tester) async {
-    await _pumpEdit(tester, autoCategorized());
-    await tester.longPress(find.text('ACME'));
-    await tester.pumpAndSettle();
-    await _toStep2(tester);
+    await _openSheet(tester, categorized(categoryAuto: true), step2: true);
     expect(find.text(_autoCaption), findsOneWidget);
     expect(find.text(_denyHint), findsNothing);
   });
@@ -463,10 +452,7 @@ void main() {
   testWidgets('picking another category brings back the deselect hint', (
     tester,
   ) async {
-    await _pumpEdit(tester, autoCategorized());
-    await tester.longPress(find.text('ACME'));
-    await tester.pumpAndSettle();
-    await _toStep2(tester);
+    await _openSheet(tester, categorized(categoryAuto: true), step2: true);
     await tester.tap(
       find.descendant(
         of: find.byType(CategoryGrid),
@@ -479,20 +465,18 @@ void main() {
   });
 
   testWidgets('a user row keeps the deselect hint', (tester) async {
-    await _pumpEdit(tester, categorized());
-    await tester.longPress(find.text('ACME'));
-    await tester.pumpAndSettle();
-    await _toStep2(tester);
+    await _openSheet(tester, categorized(), step2: true);
     expect(find.text(_denyHint), findsOneWidget);
     expect(find.text(_autoCaption), findsNothing);
     expect(_inSheet(find.text('Set automatically')), findsNothing);
   });
 
   testWidgets('saving an unchanged auto row still writes', (tester) async {
-    final repo = await _pumpEdit(tester, autoCategorized());
-    await tester.longPress(find.text('ACME'));
-    await tester.pumpAndSettle();
-    await _toStep2(tester);
+    final repo = await _openSheet(
+      tester,
+      categorized(categoryAuto: true),
+      step2: true,
+    );
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
     expect(repo.calls, hasLength(1));
@@ -509,9 +493,7 @@ void main() {
   });
 
   testWidgets('invalid amount blocks step 2', (tester) async {
-    await _pumpEdit(tester, categorized());
-    await tester.longPress(find.text('ACME'));
-    await tester.pumpAndSettle();
+    await _openSheet(tester, categorized());
     await _openKeypad(tester);
     await _typeKeys(tester, '0');
     expect(_button(tester, 'Select Category →').onPressed, isNull);
@@ -521,10 +503,7 @@ void main() {
   testWidgets('tapping the selected category saves the row uncategorized', (
     tester,
   ) async {
-    final repo = await _pumpEdit(tester, categorized());
-    await tester.longPress(find.text('ACME'));
-    await tester.pumpAndSettle();
-    await _toStep2(tester);
+    final repo = await _openSheet(tester, categorized(), step2: true);
     await tester.tap(
       find.descendant(
         of: find.byType(CategoryGrid),
@@ -556,9 +535,7 @@ void main() {
   testWidgets('income shows Save on step 1 and clears the category', (
     tester,
   ) async {
-    final repo = await _pumpEdit(tester, categorized());
-    await tester.longPress(find.text('ACME'));
-    await tester.pumpAndSettle();
+    final repo = await _openSheet(tester, categorized());
     expect(find.text('Select Category →'), findsOneWidget);
 
     await tester.tap(_segment('Income'));
@@ -719,9 +696,7 @@ void main() {
   });
 
   testWidgets('an amount-only edit keeps the category', (tester) async {
-    final repo = await _pumpEdit(tester, categorized());
-    await tester.longPress(find.text('ACME'));
-    await tester.pumpAndSettle();
+    final repo = await _openSheet(tester, categorized());
     await _openKeypad(tester);
     await _typeKeys(tester, '31');
     await _toStep2(tester);
