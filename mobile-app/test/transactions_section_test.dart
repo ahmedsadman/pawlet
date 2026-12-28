@@ -21,6 +21,7 @@ import 'package:pawlet/ui/widgets/expand_reveal.dart';
 import 'package:pawlet/ui/widgets/finance/effective_range_text.dart';
 import 'package:pawlet/ui/widgets/finance/amount_display.dart';
 import 'package:pawlet/ui/widgets/finance/amount_keypad.dart';
+import 'package:pawlet/ui/widgets/finance/date_pill.dart';
 import 'package:pawlet/ui/widgets/finance/day_header.dart';
 import 'package:pawlet/ui/widgets/finance/edit_transaction_sheet.dart';
 import 'package:pawlet/ui/widgets/finance/note_pill.dart';
@@ -101,7 +102,16 @@ Future<void> _pumpManual(WidgetTester tester) => _pumpOne(
 class _RecordingRepo implements FinanceRepository {
   bool throwOnUpdate = false;
   final calls =
-      <({int id, String amount, TxType type, int? categoryId, String? note})>[];
+      <
+        ({
+          int id,
+          String amount,
+          TxType type,
+          int? categoryId,
+          String? note,
+          DateTime? date,
+        })
+      >[];
 
   @override
   Future<void> updateTransaction(
@@ -110,6 +120,7 @@ class _RecordingRepo implements FinanceRepository {
     required TxType type,
     int? categoryId,
     required String? note,
+    DateTime? date,
   }) async {
     if (throwOnUpdate) throw NoteTooLongException('x' * 101);
     calls.add((
@@ -118,6 +129,7 @@ class _RecordingRepo implements FinanceRepository {
       type: type,
       categoryId: categoryId,
       note: note,
+      date: date,
     ));
   }
 
@@ -1438,6 +1450,105 @@ void main() {
       expect(find.byType(AmountKeypad), findsOneWidget);
       await _typeKeys(tester, '2');
       expect(shown('42'), findsOneWidget);
+    });
+  });
+
+  group('edit day', () {
+    final day = DateTime(2026, 1, 1, 14, 5);
+    final picked = DateTime(2026, 1, 15, 14, 5);
+
+    TransactionItem manual({TxType type = TxType.income}) => TransactionItem(
+      id: 1,
+      messageId: null,
+      sender: '',
+      normalizedAmount: '30.00',
+      normalizedCurrency: 'BDT',
+      type: type,
+      date: day,
+      note: 'Lunch',
+    );
+
+    Future<_RecordingRepo> openManual(
+      WidgetTester tester, {
+      TxType type = TxType.income,
+    }) async {
+      final repo = await _pumpEdit(tester, manual(type: type));
+      await tester.longPress(find.text('Lunch'));
+      await tester.pumpAndSettle();
+      return repo;
+    }
+
+    Future<void> pickDay(WidgetTester tester, String dayOfMonth) async {
+      await tester.tap(_inSheet(find.byType(DatePill)));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(DatePickerDialog),
+          matching: find.text(dayOfMonth),
+        ),
+      );
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('manual row: picking a new day saves it with the time kept', (
+      tester,
+    ) async {
+      final repo = await openManual(tester);
+      await pickDay(tester, '15');
+      expect(_inSheet(find.text(dateLabel(picked))), findsOneWidget);
+      await _tapButton(tester, 'Save');
+      expect(repo.calls.single.date, picked);
+    });
+
+    testWidgets('manual row: saving without touching the day makes no update', (
+      tester,
+    ) async {
+      final repo = await openManual(tester);
+      await _tapButton(tester, 'Save');
+      expect(repo.calls, isEmpty);
+    });
+
+    testWidgets('SMS row shows its day greyed out and saves it unchanged', (
+      tester,
+    ) async {
+      final repo = await _pumpEdit(tester, categorized());
+      await tester.longPress(find.text('ACME'));
+      await tester.pumpAndSettle();
+      final pill = tester.widget<DatePill>(_inSheet(find.byType(DatePill)));
+      expect(pill.onChanged, isNull);
+      expect(pill.date, DateTime(2026, 1, 1));
+      expect(_inSheet(find.byIcon(Icons.lock_outline)), findsNothing);
+      expect(_inSheet(find.byIcon(Icons.lock)), findsNothing);
+
+      await _openKeypad(tester);
+      await _typeKeys(tester, '45');
+      await _toStep2(tester);
+      await _tapButton(tester, 'Save');
+      expect(repo.calls.single.date, DateTime(2026, 1, 1));
+    });
+
+    testWidgets('step 2 title shows the picked day', (tester) async {
+      await openManual(tester, type: TxType.expense);
+      await pickDay(tester, '15');
+      await _toStep2(tester);
+      expect(find.textContaining(dateLabel(picked)), findsWidgets);
+      expect(
+        find.textContaining('Expense · ').evaluate().single.widget,
+        isA<Text>().having((t) => t.data, 'data', contains(dateLabel(picked))),
+      );
+    });
+
+    testWidgets('note mode hides the date pill and keeps the picked day', (
+      tester,
+    ) async {
+      await openManual(tester);
+      await pickDay(tester, '15');
+      await _openNote(tester);
+      expect(_inSheet(find.byType(DatePill)), findsNothing);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(_inSheet(find.text(dateLabel(picked))), findsOneWidget);
     });
   });
 }
