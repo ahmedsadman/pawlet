@@ -20,8 +20,8 @@ class FinanceWriter {
   final Database _db;
   final int Function() _nowMs;
 
-  /// The user's auto-categorisation switch, asked once per [apply] (before the
-  /// transaction opens). Null means always on.
+  /// The user's auto-categorisation switch, asked once per expense [apply]
+  /// (before the transaction opens). Null means always on.
   final Future<bool> Function()? _autoCategorizeEnabled;
 
   /// Applies the outcome in a single DB transaction so the balance update and
@@ -32,7 +32,12 @@ class FinanceWriter {
     required List<Bank> banks,
     required String currency,
   }) async {
-    final autoCategorize = await _autoCategorizeEnabled?.call() ?? true;
+    // Only an expense looks a rule up, so only then is the switch read.
+    final isExpense =
+        outcome.category == SmsCategory.transaction &&
+        outcome.transaction?.transactionType == 'expense';
+    final autoCategorize =
+        !isExpense || (await _autoCategorizeEnabled?.call() ?? true);
     return _db.transaction<String>(
       (txn) => _apply(txn, record, outcome, banks, currency, autoCategorize),
     );
