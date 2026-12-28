@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/data/banks_repository.dart';
+import 'package:pawlet/data/category_rules.dart';
 import 'package:pawlet/models/sms_record.dart';
+import 'package:pawlet/services/categorization/category_key.dart';
 import 'package:pawlet/services/classification/classifier.dart';
 import 'package:pawlet/services/finance/finance_writer.dart';
 import 'package:pawlet/services/llm/llm_provider.dart';
@@ -523,6 +525,77 @@ void main() {
       );
       expect(cat, 'ignored');
       expect(await db.query('transactions'), isEmpty);
+      await db.close();
+    });
+  });
+
+  group('auto-categorisation', () {
+    const shop = 'Purchase BDT 120.00 at GREEN GROCER on 29-Aug-26';
+
+    Future<Map<String, Object?>> applyType(
+      db,
+      String type,
+      String content,
+    ) async {
+      final rec = await seedSms(db, sender: 'CHK', content: content);
+      await FinanceWriter(db, nowMs: () => 0).apply(
+        record: rec,
+        outcome: tx(MetadataResult(amount: '50', transactionType: type)),
+        banks: const [],
+        currency: 'BDT',
+      );
+      return (await db.query('transactions')).single;
+    }
+
+    Future<int> groceryId(db) async =>
+        (await db.query('categories', limit: 1)).first['id'] as int;
+
+    test(
+      'an expense whose key has a rule is inserted with that category and category_auto 1',
+      () async {
+        final db = await openTestDb();
+        final id = await groceryId(db);
+        await CategoryRules(db).upsert(categoryKey(shop)!, id, nowMs: 0);
+        final row = await applyType(
+          db,
+          'expense',
+          'Purchase BDT 999.50 at GREEN GROCER on 30-Aug-26',
+        );
+        expect(row['category_id'], id);
+        expect(row['category_auto'], 1);
+        await db.close();
+      },
+    );
+
+    test('an expense with no rule stays uncategorised', () async {
+      final db = await openTestDb();
+      final row = await applyType(db, 'expense', shop);
+      expect(row['category_id'], isNull);
+      expect(row['category_auto'], 0);
+      await db.close();
+    });
+
+    for (final type in ['income', 'transfer']) {
+      test(
+        '$type never gets a category even when the key has a rule',
+        () async {
+          final db = await openTestDb();
+          await CategoryRules(
+            db,
+          ).upsert(categoryKey(shop)!, await groceryId(db), nowMs: 0);
+          final row = await applyType(db, type, shop);
+          expect(row['category_id'], isNull);
+          expect(row['category_auto'], 0);
+          await db.close();
+        },
+      );
+    }
+
+    test('content with no key (numbers only) is not categorised', () async {
+      final db = await openTestDb();
+      final row = await applyType(db, 'expense', '1234 5678.90');
+      expect(row['category_id'], isNull);
+      expect(row['category_auto'], 0);
       await db.close();
     });
   });
