@@ -55,6 +55,7 @@ class TransactionItem {
     this.categoryArgb,
     this.categoryIcon,
     this.note,
+    this.categoryAuto = false,
   });
 
   final int id;
@@ -89,6 +90,9 @@ class TransactionItem {
   final String? categoryIcon;
   final String? note;
 
+  /// Whether the category was set by a learned rule rather than the user.
+  final bool categoryAuto;
+
   /// True for a user-entered row (no backing SMS).
   bool get isManual => messageId == null;
 
@@ -107,6 +111,9 @@ class TransactionItem {
 
   /// Whether the row has an expense category.
   bool get isCategorized => categoryName != null;
+
+  /// Whether the category came from a learned rule and is still shown.
+  bool get isAutoCategorized => categoryAuto && isCategorized;
 
   /// Whether there is any SMS text to reveal for this row (its own message or
   /// its paired counterpart's).

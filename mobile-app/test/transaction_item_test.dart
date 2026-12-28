@@ -6,6 +6,7 @@ TransactionItem _tx({
   int? bankId,
   String? note,
   String? categoryName,
+  bool categoryAuto = false,
 }) => TransactionItem(
   id: 1,
   messageId: messageId,
@@ -17,9 +18,19 @@ TransactionItem _tx({
   date: DateTime(2026, 1, 1),
   note: note,
   categoryName: categoryName,
+  categoryAuto: categoryAuto,
 );
 
 void main() {
+  test('isAutoCategorized needs both the flag and a category', () {
+    expect(
+      _tx(categoryName: 'A', categoryAuto: true).isAutoCategorized,
+      isTrue,
+    );
+    expect(_tx(categoryAuto: true).isAutoCategorized, isFalse);
+    expect(_tx(categoryName: 'A').isAutoCategorized, isFalse);
+  });
+
   test('an SMS row with a note is titled by the note', () {
     final tx = _tx(messageId: 1, bankId: 1, note: 'Rent');
     expect(tx.title, 'Rent');

@@ -16,7 +16,9 @@ import '../models/finance/trends.dart';
 import '../models/finance/tx_query.dart';
 import '../utils/currency_format.dart';
 import '../utils/date_range.dart';
+import '../services/categorization/category_key.dart';
 import 'banks_repository.dart';
+import 'category_rules.dart';
 import 'database.dart';
 import 'day_pages.dart';
 
@@ -70,7 +72,8 @@ class FinanceRepository {
              ps.content AS paired_message_content,
              t.bill_id,
              t.category_id, c.name AS category_name,
-             c.color AS category_color, c.icon AS category_icon, t.note
+             c.color AS category_color, c.icon AS category_icon, t.note,
+             t.category_auto
       FROM ${AppDatabase.transactionsTable} t
       LEFT JOIN ${AppDatabase.smsTable} s ON s.id = t.message_id
       LEFT JOIN ${AppDatabase.banksTable} b ON b.id = t.bank_id
@@ -416,33 +419,61 @@ class FinanceRepository {
     DateTime? date,
   }) async {
     final cleanNote = _cleanNote(note);
-    final rows = await _db.query(
-      AppDatabase.transactionsTable,
-      columns: ['message_id', 'bank_id'],
-      where: 'id = ?',
-      whereArgs: [id],
+    final rows = await _db.rawQuery(
+      '''
+      SELECT t.message_id, t.bank_id, t.category_id, t.category_auto,
+             s.content AS message_content
+      FROM ${AppDatabase.transactionsTable} t
+      LEFT JOIN ${AppDatabase.smsTable} s ON s.id = t.message_id
+      WHERE t.id = ?
+      ''',
+      [id],
     );
     if (rows.isEmpty) return;
-    final messageId = rows.first['message_id'] as int?;
+    final row = rows.first;
+    final messageId = row['message_id'] as int?;
+    final oldCategory = row['category_id'] as int?;
+    final wasAuto = (row['category_auto'] as int?) == 1;
+    final content = row['message_content'] as String?;
     final ok = isCategorizable(
       type: type,
       messageId: messageId,
-      bankId: rows.first['bank_id'] as int?,
+      bankId: row['bank_id'] as int?,
     );
-    await _db.update(
-      AppDatabase.transactionsTable,
-      {
-        'normalized_amount': amount,
-        'type': type.value,
-        'category_id': ok ? categoryId : null,
-        'note': cleanNote,
-        // An SMS row's date comes from its message and never changes.
-        if (date != null && messageId == null)
-          'date': date.millisecondsSinceEpoch,
-      },
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    final newCategory = ok ? categoryId : null;
+    // Only SMS expenses teach (see the category learning spec).
+    final key = messageId != null && type == TxType.expense && content != null
+        ? categoryKey(content)
+        : null;
+    await _db.transaction((txn) async {
+      await txn.update(
+        AppDatabase.transactionsTable,
+        {
+          'normalized_amount': amount,
+          'type': type.value,
+          'category_id': newCategory,
+          // Any user save makes the row user-owned.
+          'category_auto': 0,
+          'note': cleanNote,
+          // An SMS row's date comes from its message and never changes.
+          if (date != null && messageId == null)
+            'date': date.millisecondsSinceEpoch,
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      if (key == null) return;
+      final rules = CategoryRules(txn);
+      if (newCategory != null && (wasAuto || newCategory != oldCategory)) {
+        await rules.upsert(
+          key,
+          newCategory,
+          nowMs: DateTime.now().millisecondsSinceEpoch,
+        );
+      } else if (newCategory == null && oldCategory != null) {
+        await rules.deleteIfPointsAt(key, oldCategory);
+      }
+    });
   }
 
   /// The payment legs linked to bill [billId] (the card payment and its paired
@@ -792,6 +823,7 @@ class FinanceRepository {
     categoryArgb: row['category_color'] as int?,
     categoryIcon: row['category_icon'] as String?,
     note: row['note'] as String?,
+    categoryAuto: (row['category_auto'] as int?) == 1,
     message: _smsText(row['message_sender'], row['message_content']),
     pairedMessage: _smsText(
       row['paired_message_sender'],

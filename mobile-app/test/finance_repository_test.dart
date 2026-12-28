@@ -1,6 +1,8 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pawlet/data/category_rules.dart';
 import 'package:pawlet/data/finance_repository.dart';
+import 'package:pawlet/services/categorization/category_key.dart';
 import 'package:pawlet/models/finance/transaction.dart';
 import 'package:pawlet/models/finance/transactions_page.dart';
 import 'package:pawlet/models/finance/trends.dart';
@@ -1027,6 +1029,179 @@ void main() {
       expect(_n(page.totals.expense), 10);
       await db.close();
     });
+  });
+
+  group('updateTransaction learning', () {
+    const content = 'Purchase BDT 100 at SHOP on 29-Aug-26';
+    final key = categoryKey(content)!;
+
+    Future<int> catId(Database db, String name) async =>
+        (await db.query(
+              'categories',
+              where: 'name = ?',
+              whereArgs: [name],
+            )).single['id']
+            as int;
+
+    // Seeds an SMS expense row; returns (txId, a, b).
+    Future<(int, int, int)> seed(
+      Database db, {
+      String smsContent = content,
+      bool auto = false,
+      bool withCat = true,
+      bool manual = false,
+    }) async {
+      final a = await catId(db, 'Grocery');
+      final b = await catId(db, 'Transportation');
+      final m = manual
+          ? null
+          : await insertSms(db, sender: 'A', ts: 1, content: smsContent);
+      final id = await insertTx(
+        db,
+        messageId: m,
+        amount: '50',
+        type: 'expense',
+        date: DateTime(2026, 1, 1),
+        categoryId: withCat ? a : null,
+        categoryAuto: auto,
+      );
+      return (id, a, b);
+    }
+
+    Future<void> save(
+      FinanceRepository repo,
+      int id, {
+      int? cat,
+      TxType type = TxType.expense,
+      String amount = '50',
+    }) => repo.updateTransaction(
+      id,
+      amount: amount,
+      type: type,
+      categoryId: cat,
+      note: null,
+    );
+
+    Future<int?> flag(Database db, int id) async =>
+        (await db.query(
+              'transactions',
+              where: 'id = ?',
+              whereArgs: [id],
+            )).single['category_auto']
+            as int?;
+
+    test('the list query reads category_auto', () async {
+      final db = await openTestDb();
+      await seed(db, auto: true);
+      final tx = (await FinanceRepository(
+        db,
+      ).transactions(const TxQuery())).data.transactions.single;
+      expect(tx.isAutoCategorized, isTrue);
+      await db.close();
+    });
+
+    test('saving an auto row with the same category clears the flag and '
+        'keeps the rule at that category', () async {
+      final db = await openTestDb();
+      final (id, a, _) = await seed(db, auto: true);
+      await CategoryRules(db).upsert(key, a, nowMs: 0);
+      await save(FinanceRepository(db), id, cat: a);
+      expect(await flag(db, id), 0);
+      expect(await CategoryRules(db).lookup(key), a);
+      await db.close();
+    });
+
+    test(
+      'saving an auto row with another category re-points the rule',
+      () async {
+        final db = await openTestDb();
+        final (id, a, b) = await seed(db, auto: true);
+        await CategoryRules(db).upsert(key, a, nowMs: 0);
+        await save(FinanceRepository(db), id, cat: b);
+        expect(await flag(db, id), 0);
+        expect(await CategoryRules(db).lookup(key), b);
+        await db.close();
+      },
+    );
+
+    test('changing the category on a user row re-points the rule', () async {
+      final db = await openTestDb();
+      final (id, a, b) = await seed(db);
+      await CategoryRules(db).upsert(key, a, nowMs: 0);
+      await save(FinanceRepository(db), id, cat: b);
+      expect(await CategoryRules(db).lookup(key), b);
+      await db.close();
+    });
+
+    test(
+      'an unchanged category on a user row does not touch the rule',
+      () async {
+        final db = await openTestDb();
+        final (id, a, b) = await seed(db);
+        await CategoryRules(db).upsert(key, b, nowMs: 0);
+        await save(FinanceRepository(db), id, cat: a, amount: '60');
+        expect(await CategoryRules(db).lookup(key), b);
+        await db.close();
+      },
+    );
+
+    test('clearing the category deletes a rule that points at it', () async {
+      final db = await openTestDb();
+      final (id, a, _) = await seed(db);
+      await CategoryRules(db).upsert(key, a, nowMs: 0);
+      await save(FinanceRepository(db), id);
+      expect(await CategoryRules(db).lookup(key), isNull);
+      await db.close();
+    });
+
+    test('clearing the category leaves a rule that moved on', () async {
+      final db = await openTestDb();
+      final (id, _, b) = await seed(db);
+      await CategoryRules(db).upsert(key, b, nowMs: 0);
+      await save(FinanceRepository(db), id);
+      expect(await CategoryRules(db).lookup(key), b);
+      await db.close();
+    });
+
+    test('switching an auto row to income drops the category and leaves the '
+        'rule', () async {
+      final db = await openTestDb();
+      final (id, a, _) = await seed(db, auto: true);
+      await CategoryRules(db).upsert(key, a, nowMs: 0);
+      await save(FinanceRepository(db), id, type: TxType.income, cat: a);
+      final row = (await db.query(
+        'transactions',
+        where: 'id = ?',
+        whereArgs: [id],
+      )).single;
+      expect(row['category_id'], isNull);
+      expect(row['category_auto'], 0);
+      expect(await CategoryRules(db).lookup(key), a);
+      await db.close();
+    });
+
+    test('manual rows never teach', () async {
+      final db = await openTestDb();
+      final (id, a, _) = await seed(db, manual: true, withCat: false);
+      await save(FinanceRepository(db), id, cat: a);
+      expect(await db.query('category_rules'), isEmpty);
+      await db.close();
+    });
+
+    test(
+      'an SMS row whose content has no key saves without teaching',
+      () async {
+        final db = await openTestDb();
+        final (id, a, _) = await seed(
+          db,
+          smsContent: '123 456',
+          withCat: false,
+        );
+        await save(FinanceRepository(db), id, cat: a);
+        expect(await db.query('category_rules'), isEmpty);
+        await db.close();
+      },
+    );
   });
 
   group('updateTransaction', () {
