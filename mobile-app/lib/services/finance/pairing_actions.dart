@@ -47,8 +47,7 @@ class PairingActions {
           {
             'type': 'transfer',
             'paired_with_id': s.to.id,
-            'category_id': null,
-            'category_auto': 0,
+            ...AppDatabase.clearedCategory,
           },
           where: 'id = ?',
           whereArgs: [s.from.id],
