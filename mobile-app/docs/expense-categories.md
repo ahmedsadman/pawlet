@@ -71,8 +71,8 @@ Pawlet learns from the categories you pick on SMS expenses and applies them to l
   one, pairing it as a transfer, deleting its category or restoring it into a missing category
   clears both the category and the automatic mark.
 - **Blocking a template.** On an automatic row the edit sheet offers "Don't auto-categorize messages
-  like this". It is applied when you tap Save (Undo before that cancels it) and clears the row's
-  category. The key goes into the `category_blocks` table
+  like this". It is applied when you tap Save (Undo before that cancels it). Tapping it clears the
+  selection in the sheet; a category you pick before saving is saved as your own choice. The key goes into the `category_blocks` table
   (`lib/data/category_blocks.dart`) together with the message it came from, and the key's learned
   rule is deleted; a blocked key never has a rule and is never learned from. The edit sheet of a
   row whose template is blocked says "Messages like this aren't auto-categorized" with a link to the
@@ -133,8 +133,13 @@ are a flat list. Rows have no dividers.
 
 ## Backup
 
-Categories, each transaction's category, note and automatic mark, and the learned rules, the blocked templates and the Auto-categorize switch are backed up; see
-[Backup & Restore](backup-restore.md).
+These are backed up (see [Backup & Restore](backup-restore.md)):
+
+- categories
+- each transaction's category, note and automatic mark
+- the learned rules
+- the blocked templates
+- the Auto-categorize switch
 
 ## Constants (snapshot, verify in source)
 
