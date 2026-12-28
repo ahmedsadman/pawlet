@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:another_telephony/telephony.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,6 +17,7 @@ import '../models/sms_record.dart';
 import 'auth/attestation_service.dart';
 import 'auth/play_integrity.dart';
 import 'background_worker.dart';
+import 'categorization/category_learning.dart';
 import 'classification/classifier.dart';
 import 'classification/tflite_local_classifier.dart';
 import 'connectivity_service.dart';
@@ -307,6 +310,7 @@ class AppServices {
   /// background isolates, which must init notifications themselves.
   static Future<AppServices> bootstrap() async {
     final database = await AppDatabase.open();
+    unawaited(runCategoryLearningPassSafely(database));
     final prefs = await SharedPreferences.getInstance();
     final (:mode, :apiKey) = await standaloneMode(prefs);
     final services = AppServices.from(
