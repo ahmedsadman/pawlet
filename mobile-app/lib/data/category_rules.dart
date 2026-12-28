@@ -17,7 +17,8 @@ class CategoryRules {
     final rows = await _db.rawQuery(
       'SELECT r.category_id FROM $_table r '
       'JOIN ${AppDatabase.categoriesTable} c ON c.id = r.category_id '
-      'WHERE r.key = ?',
+      'WHERE r.key = ? '
+      'AND r.key NOT IN (SELECT key FROM ${AppDatabase.categoryBlocksTable})',
       [key],
     );
     return rows.isEmpty ? null : rows.first['category_id'] as int;
@@ -74,6 +75,11 @@ class CategoryRules {
       where: 'key = ? AND category_id = ?',
       whereArgs: [key, categoryId],
     );
+  }
+
+  /// Removes the rule for [key], whatever category it points at.
+  Future<void> delete(String key) {
+    return _db.delete(_table, where: 'key = ?', whereArgs: [key]);
   }
 
   Future<void> clear() => _db.delete(_table);

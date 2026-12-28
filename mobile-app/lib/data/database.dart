@@ -53,6 +53,10 @@ class AppDatabase {
   /// key (see `categoryKey`) naming the category to suggest for it.
   static const String categoryRulesTable = 'category_rules';
 
+  /// Message templates the user blocked from auto-categorising: one row per
+  /// message key, keeping a sample message so the user can recognise it.
+  static const String categoryBlocksTable = 'category_blocks';
+
   /// [metaTable] key holding the version of the learning logic that last
   /// rebuilt [categoryRulesTable]; absent until the first rebuild.
   static const String categoryLearningVersionKey = 'category_learning_version';
@@ -63,7 +67,7 @@ class AppDatabase {
 
   /// Schema version. Every bump needs a matching [onUpgrade] branch and a
   /// parity test — see the guard in `test/database_test.dart`.
-  static const int version = 15;
+  static const int version = 16;
 
   static Future<Database> open() async {
     final path = p.join(await getDatabasesPath(), fileName);
@@ -115,6 +119,7 @@ class AppDatabase {
     await _createHeartbeatTable(db);
     await _createPairingRejectionsTable(db);
     await _createCategoryRulesTable(db);
+    await _createCategoryBlocksTable(db);
 
     await db.execute('''
       CREATE TABLE $banksTable (
@@ -359,6 +364,21 @@ class AppDatabase {
     ''');
   }
 
+  /// The blocked message templates. Shared by [createSchema] and the v16
+  /// upgrade so the two cannot drift. Dates are epoch ms. The sample message is
+  /// copied in (no foreign key) so it outlives the transaction it came from.
+  static Future<void> _createCategoryBlocksTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE $categoryBlocksTable (
+        key TEXT PRIMARY KEY,
+        sender TEXT NOT NULL,
+        content TEXT NOT NULL,
+        message_date INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      )
+    ''');
+  }
+
   /// Upgrade policy: walk forward one step at a time, preserving data from
   /// every released version; rebuild destructively only from versions that
   /// predate release and so have no migration path.
@@ -480,6 +500,10 @@ class AppDatabase {
         'ADD COLUMN category_auto INTEGER NOT NULL DEFAULT 0',
       );
       await _createCategoryRulesTable(db);
+    }
+
+    if (oldVersion < 16) {
+      await _createCategoryBlocksTable(db);
     }
   }
 }
