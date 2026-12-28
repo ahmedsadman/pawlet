@@ -82,7 +82,7 @@ void main() {
     // version pair it has no branch for, so a bump that forgets its branch
     // ships a database the app queries with the wrong schema and no failing
     // test. Update this only together with the branch and its parity test.
-    expect(AppDatabase.version, 15);
+    expect(AppDatabase.version, 16);
   });
 
   test('schema creates all tables', () async {
@@ -1589,6 +1589,81 @@ void main() {
       final fresh = await openTestDb();
 
       final tables = await _tableNames(fresh);
+      expect(await _tableNames(migrated), tables);
+      for (final table in tables.where((t) => !t.startsWith('sqlite_'))) {
+        expect(
+          await _columnSpecs(migrated, table),
+          await _columnSpecs(fresh, table),
+          reason: 'columns of $table drifted from a fresh create',
+        );
+        expect(
+          await _indexDdl(migrated, table),
+          await _indexDdl(fresh, table),
+          reason: 'indexes of $table drifted from a fresh create',
+        );
+      }
+      await migrated.close();
+      await fresh.close();
+    });
+  });
+
+  // v15 is v14 plus the v15 step applied by hand because onUpgrade is
+  // cumulative.
+  Future<Database> openV15() async {
+    final db = await openV14();
+    await db.execute(
+      'ALTER TABLE transactions '
+      'ADD COLUMN category_auto INTEGER NOT NULL DEFAULT 0',
+    );
+    await db.execute('''
+      CREATE TABLE category_rules (
+        key TEXT PRIMARY KEY,
+        category_id INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    return db;
+  }
+
+  group('category blocks migration (v15 -> v16)', () {
+    test('guards the schema version', () {
+      expect(AppDatabase.version, 16);
+    });
+
+    test('preserves rules and transactions', () async {
+      final db = await openV15();
+      final id = await insertTx(
+        db,
+        messageId: null,
+        amount: '10',
+        type: 'debit',
+        date: DateTime.fromMillisecondsSinceEpoch(1),
+        categoryId: 3,
+        categoryAuto: true,
+      );
+      await db.insert('category_rules', {
+        'key': 'k',
+        'category_id': 3,
+        'updated_at': 7,
+      });
+
+      await AppDatabase.onUpgrade(db, 15, 16);
+
+      final row = await txRow(db, id);
+      expect(row['category_id'], 3);
+      expect(row['category_auto'], 1);
+      expect(await db.query('category_rules'), hasLength(1));
+      expect(await db.query('category_blocks'), isEmpty);
+      await db.close();
+    });
+
+    test('lands on the same shape as a fresh v16 create', () async {
+      final migrated = await openV15();
+      await AppDatabase.onUpgrade(migrated, 15, 16);
+      final fresh = await openTestDb();
+
+      final tables = await _tableNames(fresh);
+      expect(tables, contains('category_blocks'));
       expect(await _tableNames(migrated), tables);
       for (final table in tables.where((t) => !t.startsWith('sqlite_'))) {
         expect(

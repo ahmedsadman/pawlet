@@ -23,6 +23,18 @@ void main() {
 
   tearDown(() => db.close());
 
+  test('lookup ignores a blocked key', () async {
+    await rules.upsert('k', ids[1], nowMs: 10);
+    await db.insert(AppDatabase.categoryBlocksTable, {
+      'key': 'k',
+      'sender': 's',
+      'content': 'c',
+      'message_date': 1,
+      'created_at': 1,
+    });
+    expect(await rules.lookup('k'), isNull);
+  });
+
   test('upsert then lookup returns the category', () async {
     await rules.upsert('k', ids[1], nowMs: 10);
     expect(await rules.lookup('k'), ids[1]);
