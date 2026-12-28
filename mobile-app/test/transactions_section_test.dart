@@ -1509,6 +1509,30 @@ void main() {
       expect(repo.calls, isEmpty);
     });
 
+    testWidgets('manual row: re-picking the same day makes no update', (
+      tester,
+    ) async {
+      final precise = DateTime(2026, 1, 1, 14, 5, 33, 120);
+      final repo = await _pumpEdit(
+        tester,
+        TransactionItem(
+          id: 1,
+          messageId: null,
+          sender: '',
+          normalizedAmount: '30.00',
+          normalizedCurrency: 'BDT',
+          type: TxType.income,
+          date: precise,
+          note: 'Lunch',
+        ),
+      );
+      await tester.longPress(find.text('Lunch'));
+      await tester.pumpAndSettle();
+      await pickDay(tester, '1');
+      await _tapButton(tester, 'Save');
+      expect(repo.calls, isEmpty);
+    });
+
     testWidgets('SMS row shows its day greyed out and saves it unchanged', (
       tester,
     ) async {

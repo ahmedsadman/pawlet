@@ -42,6 +42,16 @@ void main() {
     expect(picked, [DateTime(2025, 3, 10, 15, 42)]);
   });
 
+  testWidgets('re-picking the same day returns the exact date', (tester) async {
+    final precise = DateTime(2025, 3, 4, 15, 42, 17, 345, 678);
+    final picked = await _pump(tester, precise);
+    await tester.tap(find.byType(DatePill));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(picked, [precise]);
+  });
+
   testWidgets('cancel does not call onChanged', (tester) async {
     final picked = await _pump(tester, date);
     await tester.tap(find.byType(DatePill));
