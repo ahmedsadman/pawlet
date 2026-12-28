@@ -20,7 +20,7 @@ void main() {
   });
 
   Future<SmsRecord> seedSms(
-    db, {
+    Database db, {
     required String sender,
     required String content,
     int ts = _feb,
@@ -547,14 +547,14 @@ void main() {
       return (await db.query('transactions')).single;
     }
 
-    Future<int> groceryId(db) async =>
+    Future<int> firstCategoryId(Database db) async =>
         (await db.query('categories', limit: 1)).first['id'] as int;
 
     test(
       'an expense whose key has a rule is inserted with that category and category_auto 1',
       () async {
         final db = await openTestDb();
-        final id = await groceryId(db);
+        final id = await firstCategoryId(db);
         await CategoryRules(db).upsert(categoryKey(shop)!, id, nowMs: 0);
         final row = await applyType(
           db,
@@ -582,7 +582,7 @@ void main() {
           final db = await openTestDb();
           await CategoryRules(
             db,
-          ).upsert(categoryKey(shop)!, await groceryId(db), nowMs: 0);
+          ).upsert(categoryKey(shop)!, await firstCategoryId(db), nowMs: 0);
           final row = await applyType(db, type, shop);
           expect(row['category_id'], isNull);
           expect(row['category_auto'], 0);
