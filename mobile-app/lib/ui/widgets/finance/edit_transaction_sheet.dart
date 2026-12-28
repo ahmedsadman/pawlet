@@ -281,7 +281,10 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
           ButtonSegment(value: t, label: Text(_typeLabel(t))),
       ],
       selected: {_type},
-      onSelectionChanged: (s) => setState(() => _type = s.first),
+      onSelectionChanged: (s) => setState(() {
+        _type = s.first;
+        if (!_categorizable && _blockPending) _setBlockPending(false);
+      }),
     ),
     const SizedBox(height: 10),
     Row(
@@ -335,7 +338,7 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
   /// loading counts as not blocked.
   bool get _templateBlocked {
     final content = widget.tx.message?.content;
-    if (content == null || widget.tx.type != TxType.expense) return false;
+    if (content == null || _type != TxType.expense) return false;
     final key = categoryKey(content);
     if (key == null) return false;
     final blocked = ref.watch(blockedTemplatesProvider).value;
