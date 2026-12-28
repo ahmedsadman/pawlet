@@ -67,10 +67,8 @@ Future<void> runCategoryLearningPass(Database db) async {
     // cleared the marker may still have brought blocks under older keys.
     await blocks.rekey(categoryKey);
     if (done != null) await rules.clear();
-    final blocked = {for (final t in await blocks.list()) t.key};
     final batch = txn.batch();
     for (final MapEntry(key: key, value: category) in winners.entries) {
-      if (blocked.contains(key)) continue;
       await rules.insertIfAbsent(key, category, nowMs: now, batch: batch);
     }
     await batch.commit(noResult: true);

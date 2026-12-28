@@ -14,6 +14,8 @@ class CategoryRules {
   /// The category [key] points at, or null when there is no rule or its
   /// category no longer exists.
   Future<int?> lookup(String key) async {
+    // A deliberate read-side guard: restore writes rules with a raw batch
+    // before purging the blocked ones.
     final rows = await _db.rawQuery(
       'SELECT r.category_id FROM $_table r '
       'JOIN ${AppDatabase.categoriesTable} c ON c.id = r.category_id '
@@ -24,16 +26,22 @@ class CategoryRules {
     return rows.isEmpty ? null : rows.first['category_id'] as int;
   }
 
+  static const _notBlocked =
+      'WHERE NOT EXISTS (SELECT 1 FROM ${AppDatabase.categoryBlocksTable} '
+      'WHERE key = ?)';
+
+  /// Sets the rule for [key], replacing any existing one. Does nothing for a
+  /// blocked key: a blocked key never has a rule.
   Future<void> upsert(String key, int categoryId, {required int nowMs}) {
-    return _db.insert(_table, {
-      'key': key,
-      'category_id': categoryId,
-      'updated_at': nowMs,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    return _db.rawInsert(
+      'INSERT OR REPLACE INTO $_table (key, category_id, updated_at) '
+      'SELECT ?, ?, ? $_notBlocked',
+      [key, categoryId, nowMs, key],
+    );
   }
 
-  /// Adds a rule unless [key] already has one (which is left untouched). With
-  /// a [batch] the statement is queued instead of run.
+  /// Adds a rule unless [key] already has one (which is left untouched) or is
+  /// blocked. With a [batch] the statement is queued instead of run.
   Future<void> insertIfAbsent(
     String key,
     int categoryId, {
@@ -42,8 +50,8 @@ class CategoryRules {
   }) async {
     const sql =
         'INSERT OR IGNORE INTO $_table (key, category_id, updated_at) '
-        'VALUES (?, ?, ?)';
-    final args = [key, categoryId, nowMs];
+        'SELECT ?, ?, ? $_notBlocked';
+    final args = [key, categoryId, nowMs, key];
     if (batch != null) {
       batch.rawInsert(sql, args);
     } else {
@@ -89,6 +97,14 @@ class CategoryRules {
     return _db.rawDelete(
       'DELETE FROM $_table WHERE category_id NOT IN '
       '(SELECT id FROM ${AppDatabase.categoriesTable})',
+    );
+  }
+
+  /// Removes the rules whose key is blocked.
+  Future<void> deleteBlocked() {
+    return _db.rawDelete(
+      'DELETE FROM $_table '
+      'WHERE key IN (SELECT key FROM ${AppDatabase.categoryBlocksTable})',
     );
   }
 

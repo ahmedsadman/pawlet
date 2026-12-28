@@ -101,15 +101,7 @@ class CategoryBlocks {
       );
     }
     await replaceAll(kept);
-    await purgeRules();
-  }
-
-  /// Deletes the rules whose key is blocked.
-  Future<void> purgeRules() {
-    return _db.rawDelete(
-      'DELETE FROM ${AppDatabase.categoryRulesTable} '
-      'WHERE key IN (SELECT key FROM $_table)',
-    );
+    await CategoryRules(_db).deleteBlocked();
   }
 
   static Map<String, Object?> _toRow(BlockedTemplate t) => {

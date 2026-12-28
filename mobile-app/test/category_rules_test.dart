@@ -35,6 +35,37 @@ void main() {
     expect(await rules.lookup('k'), isNull);
   });
 
+  Future<void> block(String key) => db.insert(AppDatabase.categoryBlocksTable, {
+    'key': key,
+    'sender': 's',
+    'content': 'c',
+    'message_date': 1,
+    'created_at': 1,
+  });
+
+  test('upsert writes no row for a blocked key', () async {
+    await block('k');
+    await rules.upsert('k', ids[1], nowMs: 10);
+    expect(await db.query(AppDatabase.categoryRulesTable), isEmpty);
+  });
+
+  test('insertIfAbsent writes no row for a blocked key', () async {
+    await block('k');
+    await rules.insertIfAbsent('k', ids[1], nowMs: 10);
+    final batch = db.batch();
+    await rules.insertIfAbsent('k', ids[1], nowMs: 10, batch: batch);
+    await batch.commit(noResult: true);
+    expect(await db.query(AppDatabase.categoryRulesTable), isEmpty);
+  });
+
+  test('upsert and insertIfAbsent still write an unblocked key', () async {
+    await block('other');
+    await rules.upsert('k', ids[1], nowMs: 10);
+    await rules.insertIfAbsent('j', ids[2], nowMs: 10);
+    final rows = await db.query(AppDatabase.categoryRulesTable, orderBy: 'key');
+    expect(rows.map((r) => r['key']), ['j', 'k']);
+  });
+
   test('upsert then lookup returns the category', () async {
     await rules.upsert('k', ids[1], nowMs: 10);
     expect(await rules.lookup('k'), ids[1]);
