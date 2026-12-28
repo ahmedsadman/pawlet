@@ -10,11 +10,7 @@ import '../../utils/time_format.dart';
 class BlockedTemplatesPage extends ConsumerWidget {
   const BlockedTemplatesPage({super.key});
 
-  Future<void> _unblock(
-    BuildContext context,
-    WidgetRef ref,
-    BlockedTemplate t,
-  ) async {
+  Future<void> _unblock(BuildContext context, BlockedTemplate t) async {
     // The snackbar outlives this page, so nothing below may touch [ref].
     final container = ProviderScope.containerOf(context, listen: false);
     final blocks = container.read(categoryBlocksProvider);
@@ -65,7 +61,7 @@ class BlockedTemplatesPage extends ConsumerWidget {
               for (final t in items)
                 _BlockedCard(
                   template: t,
-                  onUnblock: () => _unblock(context, ref, t),
+                  onUnblock: () => _unblock(context, t),
                 ),
             ],
           );
