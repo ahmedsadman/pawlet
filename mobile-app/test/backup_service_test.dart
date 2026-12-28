@@ -828,6 +828,15 @@ void main() {
             {'key': 'k'},
           ],
           [1],
+          [
+            {
+              'key': 'k',
+              'sender': 'B',
+              'content': content,
+              'message_date': 1 << 62,
+              'created_at': 5,
+            },
+          ],
         ]) {
           (root['database'] as Map)[AppDatabase.categoryBlocksTable] = bad;
           await expectLater(

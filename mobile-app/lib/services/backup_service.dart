@@ -23,8 +23,7 @@ class BackupFormatException implements Exception {
 /// expense categories, the learned category rules, the blocked message
 /// templates, plus user settings. Secrets (PIN, API key) live in SecureStore
 /// and are deliberately excluded. Restore is replace-all: existing rows are
-/// wiped and
-/// the backup's rows are re-inserted with their original ids (so
+/// wiped and the backup's rows are re-inserted with their original ids (so
 /// `transactions`/`bills` references stay intact), inside one DB transaction.
 /// User settings are applied *after* that transaction commits
 /// (SharedPreferences has no shared transaction); they are non-referential, so
@@ -167,11 +166,10 @@ class BackupService {
         : const <Map<String, Object?>>[];
 
     final rawBlocks = db[AppDatabase.categoryBlocksTable];
-    if (rawBlocks != null && rawBlocks is! List) {
-      throw BackupFormatException(
-        'Backup table "${AppDatabase.categoryBlocksTable}" is invalid.',
-      );
-    }
+    final invalidBlocks = BackupFormatException(
+      'Backup table "${AppDatabase.categoryBlocksTable}" is invalid.',
+    );
+    if (rawBlocks != null && rawBlocks is! List) throw invalidBlocks;
     final List<BlockedTemplate>? blocks;
     try {
       blocks = rawBlocks == null
@@ -181,9 +179,10 @@ class BackupService {
                 _parseBlock((row as Map).cast<String, Object?>()),
             ];
     } on TypeError {
-      throw BackupFormatException(
-        'Backup table "${AppDatabase.categoryBlocksTable}" is invalid.',
-      );
+      throw invalidBlocks;
+    } on ArgumentError {
+      // A timestamp outside DateTime's range.
+      throw invalidBlocks;
     }
 
     await _db.transaction((txn) async {
