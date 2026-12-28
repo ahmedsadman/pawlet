@@ -24,20 +24,30 @@ class SectionHeader extends StatelessWidget {
               color: theme.colorScheme.primary,
             ),
           ),
-          if (count != null) ...[
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text('$count', style: theme.textTheme.bodySmall),
-            ),
-          ],
+          if (count != null) ...[const SizedBox(width: 8), CountChip(count!)],
           if (action != null) ...[const Spacer(), action!],
         ],
       ),
+    );
+  }
+}
+
+/// A small rounded chip showing [count].
+class CountChip extends StatelessWidget {
+  const CountChip(this.count, {super.key});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text('$count', style: theme.textTheme.bodySmall),
     );
   }
 }
