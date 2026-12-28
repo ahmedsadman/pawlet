@@ -79,6 +79,11 @@ Included:
   Otherwise they are discarded and rebuilt from the restored transactions. The `category_auto`
   column on `transactions` is backed up with the rows. See
   [Expense categories](expense-categories.md).
+- The `category_blocks` table (templates blocked from auto-categorizing). Exported always; on restore
+  it replaces the device's blocks only when the backup contains it, so an older backup keeps the
+  device's current blocks. If the backup's `category_key_version` differs from the current one, the
+  blocks are re-keyed from their stored messages. Afterwards any rule whose key is blocked is
+  deleted.
 - User settings (the Home and Stats view preferences, including the Stats range and the manual-transfer switch).
 
 Deliberately excluded:
@@ -97,7 +102,7 @@ Deliberately excluded:
 ## Restore is replace-all
 
 Restore is **not** a merge. It wipes every row in the four core tables and the
-`pairing_rejections` and `category_rules` tables (always, even when the backup has none), then re-inserts the file's rows
+`pairing_rejections` and `category_rules` tables (always, even when the backup has none; `category_blocks` is wiped only when the backup has it), then re-inserts the file's rows
 **with their original IDs preserved**, all inside one database transaction. Preserving IDs
 is what keeps cross-table references valid — a transaction points at its backing message
 and bank, a bill at its message, a transfer at its paired transaction. Settings are
@@ -140,7 +145,8 @@ The file is a UTF-8 JSON object with this shape:
     "transactions":       [ /* row objects */ ],
     "bills":              [ /* row objects */ ],
     "pairing_rejections": [ /* row objects */ ], // optional; omit or empty is fine
-    "category_rules":     [ /* row objects */ ]  // optional; see below
+    "category_rules":     [ /* row objects */ ], // optional; see below
+    "category_blocks":    [ /* row objects */ ]  // optional; omitted keeps the device's blocks
   },
   "settings": {                          // optional; omit to reset all settings
     "tx_type_hint_seen": true,
@@ -262,6 +268,17 @@ plus user-entered manual transactions (which have no backing SMS).
 | `category_id` | INTEGER | required; → `categories.id` |
 | `updated_at` | INTEGER | required, epoch ms |
 
+**`category_blocks`** — optional; templates blocked from auto-categorizing. See
+[Expense categories](expense-categories.md).
+
+| Column | Type | Notes |
+|---|---|---|
+| `key` | TEXT | primary key; the normalised message key |
+| `sender` | TEXT | required; sender of the sample message |
+| `content` | TEXT | required; the sample message body |
+| `message_date` | INTEGER | required; sample message date, epoch ms |
+| `created_at` | INTEGER | required; when blocked, epoch ms |
+
 **`pairing_rejections`** — optional; user's "No" answers in pairing review. See
 [Pairing Review](pairing-review.md).
 
@@ -287,6 +304,7 @@ up; anything else in `settings` is ignored.
 | `tx_type_hint_seen` | bool | one-time hint dismissed |
 | `bill_actions_hint_seen` | bool | one-time bill long-press hint dismissed |
 | `stats_range` | string | saved Spending Behavior range (Stats tab) |
+| `auto_categorize_enabled` | bool | "Auto-categorize expenses" switch (default true) |
 | `manual_transfer_default` | bool | last position of the "Mark as transfer" switch in manual entry |
 | `history_hint_seen_v2` | bool | one-time History hint dismissed (the older `history_hint_seen` key is no longer read, so it is ignored on restore) |
 

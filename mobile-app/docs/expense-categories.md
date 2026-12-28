@@ -52,21 +52,37 @@ Pawlet learns from the categories you pick on SMS expenses and applies them to l
 - **Applying.** When a new SMS expense is written (`lib/services/finance/finance_writer.dart`) its
   key is looked up in the learned rules (`lib/data/category_rules.dart`, table `category_rules`).
   A hit sets the category and marks the row as automatic. Income, transfers and rows with no rule
-  stay uncategorized. A rule whose category no longer exists is ignored.
+  stay uncategorized. A rule whose category no longer exists is ignored. The writer reads the
+  Auto-categorize switch (below) on every write: when it is off nothing is filled in.
 - **Learning.** Saving an SMS expense in the edit sheet (`FinanceRepository.updateTransaction` in
   `lib/data/finance_repository.dart`) takes ownership of the row, clearing the automatic mark. The
   rule for its key is set to the saved category when you changed the category, or when you saved an
   automatic row as it was (confirming it). Clearing the category removes the rule if it still points
-  at the old category. Manual entries never teach.
+  at the old category. Manual entries never teach. A blocked key (below) never teaches either.
 - **Startup pass.** `lib/services/categorization/category_learning.dart` runs once after the update
   (started from `lib/main.dart`): for each key, the category you used most on existing SMS expenses
   wins, ties going to the newest transaction. Rules already present are kept. It runs again if
-  `kCategoryKeyVersion` changed, discarding the old rules first. A failure is retried next launch.
+  `kCategoryKeyVersion` changed, discarding the old rules first. It skips blocked keys, and on a key
+  version change it first recomputes each block's key from its stored message. A failure is retried
+  next launch.
 - **In the UI.** Automatic rows show a sparkle marker on their meta line
   (`lib/ui/widgets/finance/transaction_row.dart`). The edit sheet says "Set automatically" and
   explains the pick while the category is unchanged. Changing a row's type to a non-categorizable
   one, pairing it as a transfer, deleting its category or restoring it into a missing category
   clears both the category and the automatic mark.
+- **Blocking a template.** On an automatic row the edit sheet offers "Don't auto-categorize messages
+  like this". It is applied when you tap Save (Undo before that cancels it) and clears the row's
+  category. The key goes into the `category_blocks` table
+  (`lib/data/category_blocks.dart`) together with the message it came from, and the key's learned
+  rule is deleted; a blocked key never has a rule and is never learned from. The edit sheet of a
+  row whose template is blocked says "Messages like this aren't auto-categorized" with a link to the
+  Blocked templates page.
+- **Settings → Auto-categorize** (`lib/ui/settings_page.dart`) holds the **Auto-categorize
+  expenses** switch (on by default). Off stops new messages being filled in automatically; learning
+  from your edits continues, so turning it back on uses what you taught meanwhile. Below it,
+  **Blocked templates** (`lib/ui/settings/blocked_templates_page.dart`) lists each blocked template
+  with its sample message and an Unblock button (with a short Undo). Unblocking lets the template be
+  learned from your next edit; it does not restore the deleted rule.
 - Automatically categorized rows count as categorized, so they do not trigger the Home reminder.
 
 ## Stats tab
@@ -117,15 +133,17 @@ are a flat list. Rows have no dividers.
 
 ## Backup
 
-Categories, each transaction's category, note and automatic mark, and the learned rules are backed up; see
+Categories, each transaction's category, note and automatic mark, and the learned rules, the blocked templates and the Auto-categorize switch are backed up; see
 [Backup & Restore](backup-restore.md).
 
 ## Constants (snapshot, verify in source)
 
 | Constant | Value | Source |
 |---|---|---|
-| Schema version | 15 | `lib/data/database.dart` |
+| Schema version | 16 | `lib/data/database.dart` |
 | Category key version (`kCategoryKeyVersion`) | 1 | `lib/services/categorization/category_key.dart` |
+| Auto-categorize preference | `auto_categorize_enabled` (default on) | `lib/data/settings_repository.dart` |
+| Blocked templates table | `category_blocks` | `lib/data/database.dart` |
 | Popup flag | `app_meta` key `feature_popup_pending` | `lib/data/database.dart` |
 | Default categories (icon key) | Grocery (`shopping_cart`), Restaurants (`restaurant`), Shopping (`shopping_bag`), Bills & Fees (`receipt_long`), Transportation (`directions_car`), Entertainment (`movie`), Health (`local_hospital`), Donation (`volunteer_activism`) | `lib/theme/category_palette.dart` |
 | Fallback icon key | `category` | `lib/theme/category_palette.dart` |
