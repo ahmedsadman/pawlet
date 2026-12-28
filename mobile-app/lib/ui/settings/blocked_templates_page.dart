@@ -15,10 +15,12 @@ class BlockedTemplatesPage extends ConsumerWidget {
     WidgetRef ref,
     BlockedTemplate t,
   ) async {
-    final blocks = ref.read(categoryBlocksProvider);
+    // The snackbar outlives this page, so nothing below may touch [ref].
+    final container = ProviderScope.containerOf(context, listen: false);
+    final blocks = container.read(categoryBlocksProvider);
     final messenger = ScaffoldMessenger.of(context);
     await blocks.remove(t.key);
-    ref.invalidate(blockedTemplatesProvider);
+    container.invalidate(blockedTemplatesProvider);
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -31,7 +33,7 @@ class BlockedTemplatesPage extends ConsumerWidget {
             label: 'Undo',
             onPressed: () async {
               await blocks.add(t);
-              ref.invalidate(blockedTemplatesProvider);
+              container.invalidate(blockedTemplatesProvider);
             },
           ),
         ),
