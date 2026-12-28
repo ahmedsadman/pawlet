@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/finance/category.dart';
 import '../theme/category_palette.dart';
+import 'category_rules.dart';
 import 'database.dart';
 
 const int kCategoryNameMaxLength = 24;
@@ -91,10 +92,11 @@ class CategoriesRepository {
   Future<void> delete(int id) {
     return _db.transaction((txn) async {
       await txn.rawUpdate(
-        'UPDATE ${AppDatabase.transactionsTable} SET category_id = NULL '
+        'UPDATE ${AppDatabase.transactionsTable} SET category_id = NULL, category_auto = 0 '
         'WHERE category_id = ?',
         [id],
       );
+      await CategoryRules(txn).deleteForCategory(id);
       await txn.delete(_table, where: 'id = ?', whereArgs: [id]);
     });
   }

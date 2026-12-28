@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pawlet/data/categories_repository.dart';
+import 'package:pawlet/data/category_rules.dart';
 import 'package:pawlet/data/database.dart';
 import 'package:pawlet/theme/category_palette.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -117,6 +118,38 @@ void main() {
       );
       expect(rows.single['category_id'], isNull);
       expect(await r.list(), hasLength(kDefaultCategories.length - 1));
+    });
+
+    test('delete clears category_auto and the category\'s rules', () async {
+      final db = await openTestDb();
+      final r = CategoriesRepository(db);
+      final cats = await r.list();
+      final c = cats[0].id;
+      final other = cats[1].id;
+      final txId = await insertTx(
+        db,
+        messageId: null,
+        amount: '10',
+        type: 'expense',
+        date: DateTime(2026, 1, 1),
+        categoryId: c,
+        categoryAuto: true,
+      );
+      final rules = CategoryRules(db);
+      await rules.upsert('mine', c, nowMs: 1);
+      await rules.upsert('theirs', other, nowMs: 1);
+
+      await r.delete(c);
+
+      final row = (await db.query(
+        AppDatabase.transactionsTable,
+        where: 'id = ?',
+        whereArgs: [txId],
+      )).single;
+      expect(row['category_id'], isNull);
+      expect(row['category_auto'], 0);
+      final left = await db.query(AppDatabase.categoryRulesTable);
+      expect([for (final x in left) x['key']], ['theirs']);
     });
 
     test('suggestColor picks an unused pool color', () async {

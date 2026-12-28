@@ -152,6 +152,7 @@ Future<int?> findAndPairTransferCounterpart(
     {
       'type': 'transfer',
       'category_id': null,
+      'category_auto': 0,
       'paired_with_id': tx.id,
       if (winnerBillId == null && tx.billId != null) 'bill_id': tx.billId,
     },
