@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/category_blocks.dart';
 import '../data/finance_repository.dart';
 import '../models/finance/bank.dart';
 import '../models/finance/bills_page.dart';
@@ -74,6 +75,17 @@ final categorySpendingProvider = FutureProvider.autoDispose
       return ref.watch(financeRepositoryProvider).categorySpending(range);
     });
 
+final categoryBlocksProvider = Provider<CategoryBlocks>(
+  (ref) => CategoryBlocks(ref.watch(databaseProvider)),
+);
+
+/// Blocked message templates, newest block first.
+final blockedTemplatesProvider =
+    FutureProvider.autoDispose<List<BlockedTemplate>>((ref) {
+      ref.watch(dataRevisionProvider);
+      return ref.watch(categoryBlocksProvider).list();
+    });
+
 final billActionsProvider = Provider<BillActions>(
   (ref) => BillActions(ref.watch(databaseProvider)),
 );
@@ -93,6 +105,7 @@ void refreshAllFinance(WidgetRef ref) {
   ref.invalidate(categoriesProvider);
   ref.invalidate(categorySpendingProvider);
   ref.invalidate(pairingSuggestionsProvider);
+  ref.invalidate(blockedTemplatesProvider);
 }
 
 /// Whether the one-time "long-press a bill" hint is retired. Shared rather

@@ -12,9 +12,11 @@ import 'package:pawlet/services/xiaomi_setup.dart';
 import 'package:pawlet/state/finance_providers.dart';
 import 'package:pawlet/state/providers.dart';
 import 'package:pawlet/theme/catppuccin_theme.dart';
+import 'package:pawlet/ui/settings/blocked_templates_page.dart';
 import 'package:pawlet/ui/settings_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/fake_category_blocks.dart';
 import 'support/play_update_fakes.dart';
 import 'support/xiaomi_fakes.dart';
 
@@ -28,6 +30,9 @@ Future<(Widget, ProviderContainer)> _app(
     overrides: [
       sharedPreferencesProvider.overrideWithValue(instance),
       bootstrapApiKeyProvider.overrideWithValue(''),
+      categoryBlocksProvider.overrideWithValue(
+        FakeCategoryBlocks([blockedTemplate('a'), blockedTemplate('b')]),
+      ),
       ...extra,
     ],
   );
@@ -131,7 +136,7 @@ void main() {
 
     expect(find.text('Use LLM for unknown messages'), findsOneWidget);
     final switchTile = tester.widget<SwitchListTile>(
-      find.byType(SwitchListTile).first,
+      find.widgetWithText(SwitchListTile, 'Use LLM for unknown messages'),
     );
     expect(switchTile.value, true);
     // The privacy copy below explains where messages go; the switch has no
@@ -152,6 +157,8 @@ void main() {
       const Offset(0, -200),
     );
     expect(find.text('Use LLM for unknown messages'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
 
     final (widgetNone, _) = await _app([
       llmModeProvider.overrideWithValue(LlmMode.none),
@@ -165,6 +172,8 @@ void main() {
       const Offset(0, -200),
     );
     expect(find.text('Use LLM for unknown messages'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('turning the switch off asks first and Turn off confirms', (
@@ -559,5 +568,84 @@ void main() {
 
       expect(find.text('Xiaomi setup'), findsNothing);
     });
+  });
+
+  testWidgets('shows the Auto-categorize section after Expense Categories', (
+    tester,
+  ) async {
+    final (widget, _) = await _app(const []);
+    await tester.pumpWidget(widget);
+    await tester.pump();
+
+    double y(String t) => tester.getTopLeft(find.text(t)).dy;
+    expect(y('Expense Categories'), lessThan(y('Auto-categorize')));
+    expect(y('Auto-categorize'), lessThan(y('Auto-categorize expenses')));
+    expect(y('Auto-categorize expenses'), lessThan(y('Blocked templates')));
+    expect(y('Blocked templates'), lessThan(y('Data')));
+  });
+
+  testWidgets('the switch toggles autoCategorizeEnabled and its subtitle', (
+    tester,
+  ) async {
+    final (widget, container) = await _app(const []);
+    await tester.pumpWidget(widget);
+    await tester.pump();
+
+    const on =
+        "Fill in a category for new bank messages that look like ones you've "
+        'categorized';
+    const off = 'Off. New messages stay uncategorized.';
+    expect(find.text(on), findsOneWidget);
+
+    await tester.tap(find.text('Auto-categorize expenses'));
+    await tester.pump();
+    expect(
+      container.read(settingsRepositoryProvider).autoCategorizeEnabled,
+      isFalse,
+    );
+    expect(find.text(off), findsOneWidget);
+    expect(find.text(on), findsNothing);
+
+    await tester.tap(find.text('Auto-categorize expenses'));
+    await tester.pump();
+    expect(
+      container.read(settingsRepositoryProvider).autoCategorizeEnabled,
+      isTrue,
+    );
+    expect(find.text(on), findsOneWidget);
+  });
+
+  testWidgets('Blocked templates shows the count and opens the page', (
+    tester,
+  ) async {
+    final (widget, _) = await _app(const []);
+    await tester.pumpWidget(widget);
+    await tester.pump();
+
+    expect(find.text('2'), findsOneWidget);
+    await tester.tap(find.text('Blocked templates'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BlockedTemplatesPage), findsOneWidget);
+  });
+
+  testWidgets('Blocked templates is dimmed but still opens while the switch '
+      'is off', (tester) async {
+    final (widget, _) = await _app(
+      const [],
+      prefs: {'auto_categorize_enabled': false},
+    );
+    await tester.pumpWidget(widget);
+    await tester.pump();
+
+    final opacity = tester.widget<Opacity>(
+      find.ancestor(
+        of: find.text('Blocked templates'),
+        matching: find.byType(Opacity),
+      ),
+    );
+    expect(opacity.opacity, lessThan(1));
+    await tester.tap(find.text('Blocked templates'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BlockedTemplatesPage), findsOneWidget);
   });
 }

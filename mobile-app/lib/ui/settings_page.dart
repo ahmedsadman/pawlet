@@ -7,6 +7,7 @@ import '../services/permissions.dart';
 import '../services/privacy_policy.dart';
 import '../services/xiaomi_setup.dart';
 import '../state/auth_providers.dart';
+import '../state/finance_providers.dart';
 import '../state/providers.dart';
 import 'app_update_flow.dart';
 import 'backup_restore_page.dart';
@@ -14,6 +15,7 @@ import 'banks_page.dart';
 import 'bulk_import_flow.dart';
 import 'privacy/sms_access_flow.dart';
 import 'security/change_pin_screen.dart';
+import 'settings/blocked_templates_page.dart';
 import 'settings/byok_section.dart';
 import 'settings/expense_categories_page.dart';
 import 'settings/llm_opt_out_tile.dart';
@@ -98,6 +100,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     if (!ok && value) _toast('Biometric verification failed');
   }
 
+  Future<void> _setAutoCategorize(bool value) async {
+    await ref.read(settingsRepositoryProvider).setAutoCategorizeEnabled(value);
+    if (mounted) setState(() {});
+  }
+
   static String _privacyCopy(LlmMode mode) {
     // The modes differ in where a message can go, so one paragraph would be
     // wrong for the others. Opted-out and no-LLM installs share one: in both,
@@ -124,6 +131,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final mode = ref.watch(llmModeProvider);
+    final autoCategorize = ref
+        .read(settingsRepositoryProvider)
+        .autoCategorizeEnabled;
+    final blockedCount = ref
+        .watch(blockedTemplatesProvider)
+        .asData
+        ?.value
+        .length;
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
@@ -147,6 +162,58 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const ExpenseCategoriesPage()),
+            ),
+          ),
+          const Divider(height: 32),
+          Text('Auto-categorize', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(Icons.auto_awesome_outlined),
+            title: const Text('Auto-categorize expenses'),
+            subtitle: Text(
+              autoCategorize
+                  ? "Fill in a category for new bank messages that look like "
+                        "ones you've categorized"
+                  : 'Off. New messages stay uncategorized.',
+            ),
+            value: autoCategorize,
+            onChanged: _setAutoCategorize,
+          ),
+          Opacity(
+            opacity: autoCategorize ? 1 : 0.45,
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.block),
+              title: Row(
+                children: [
+                  const Flexible(child: Text('Blocked templates')),
+                  if (blockedCount != null) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '$blockedCount',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              subtitle: const Text(
+                "Messages you've stopped from being auto-categorized",
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const BlockedTemplatesPage()),
+              ),
             ),
           ),
           const Divider(height: 32),
