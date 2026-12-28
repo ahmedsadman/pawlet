@@ -55,13 +55,17 @@ class CategoryBlocks {
     return rows.isNotEmpty;
   }
 
-  /// Newest block first.
+  /// Newest block first (later inserts first on equal timestamps).
   Future<List<BlockedTemplate>> list() async {
-    final rows = await _db.query(_table, orderBy: 'created_at DESC');
+    final rows = await _db.query(
+      _table,
+      orderBy: 'created_at DESC, rowid DESC',
+    );
     return [for (final r in rows) _fromRow(r)];
   }
 
-  /// Replaces every block with [ts].
+  /// Replaces every block with [ts]. Delete-then-insert is not atomic on a
+  /// plain [Database]: call it inside a transaction.
   Future<void> replaceAll(List<BlockedTemplate> ts) async {
     await _db.delete(_table);
     final batch = _db.batch();
@@ -77,7 +81,8 @@ class CategoryBlocks {
 
   /// Recomputes every key from its stored message with [keyOf] (after the key
   /// algorithm changed). Rows whose message no longer yields a key are
-  /// dropped; when several collapse onto one key the newest block wins.
+  /// dropped; when several collapse onto one key the newest block wins. Not
+  /// atomic on a plain [Database]: call it inside a transaction.
   Future<void> rekey(String? Function(String content) keyOf) async {
     final newestFirst = await list();
     final seen = <String>{};
