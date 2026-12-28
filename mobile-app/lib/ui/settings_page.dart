@@ -20,6 +20,7 @@ import 'settings/byok_section.dart';
 import 'settings/expense_categories_page.dart';
 import 'settings/llm_opt_out_tile.dart';
 import 'widgets/finance/finance_badge.dart';
+import 'widgets/section_header.dart';
 import 'xiaomi_setup_flow.dart';
 
 /// Settings tab: bank management, background-delivery help, security, and
@@ -186,20 +187,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   const Flexible(child: Text('Blocked templates')),
                   if (blockedCount != null) ...[
                     const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        '$blockedCount',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ),
+                    CountChip(blockedCount),
                   ],
                 ],
               ),
