@@ -17,7 +17,8 @@ The bottom bar is Home (formerly Finance), Stats, Messages, Settings.
   donut and its list, and pairing cards.
 - Manage them in Settings → Expense Categories (`lib/ui/settings/expense_categories_page.dart`):
   add, rename, recolor (theme colors or a full picker with a hex field), pick an icon and delete.
-  Deleting unlinks the category from its transactions, which become uncategorized.
+  Deleting unlinks the category from its transactions, which become uncategorized, and forgets the
+  learned rules that pointed at it.
 - Storage and rules live in `lib/data/categories_repository.dart`; the seed colors and icons and
   the accent pool are in `lib/theme/category_palette.dart`. The upgrade to schema 13 adds the icon
   column and gives each default category (matched by name, ignoring case) its icon unless it
@@ -39,6 +40,34 @@ The bottom bar is Home (formerly Finance), Stats, Messages, Settings.
   changing it to income, changing an SMS row to transfer, automatic pairing and an accepted
   pairing review (see [Matching](matching.md), [Pairing Review](pairing-review.md)).
   SMS rows with no known bank show the sender on the edit sheet's bank line.
+
+## Automatic categories
+
+Pawlet learns from the categories you pick on SMS expenses and applies them to later messages.
+
+- **Key.** `lib/services/categorization/category_key.dart` turns a message body into a key: it is
+  lowercased, then URLs, dates, am/pm and every word containing a digit are dropped, so messages
+  from the same merchant share a key. A message with no words left has no key and is never learned
+  from or auto-categorized.
+- **Applying.** When a new SMS expense is written (`lib/services/finance/finance_writer.dart`) its
+  key is looked up in the learned rules (`lib/data/category_rules.dart`, table `category_rules`).
+  A hit sets the category and marks the row as automatic. Income, transfers and rows with no rule
+  stay uncategorized. A rule whose category no longer exists is ignored.
+- **Learning.** Saving an SMS expense in the edit sheet (`FinanceRepository.updateTransaction` in
+  `lib/data/finance_repository.dart`) takes ownership of the row, clearing the automatic mark. The
+  rule for its key is set to the saved category when you changed the category, or when you saved an
+  automatic row as it was (confirming it). Clearing the category removes the rule if it still points
+  at the old category. Manual entries never teach.
+- **Startup pass.** `lib/services/categorization/category_learning.dart` runs once after the update
+  (started from `lib/main.dart`): for each key, the category you used most on existing SMS expenses
+  wins, ties going to the newest transaction. Rules already present are kept. It runs again if
+  `kCategoryKeyVersion` changed, discarding the old rules first. A failure is retried next launch.
+- **In the UI.** Automatic rows show a sparkle marker on their meta line
+  (`lib/ui/widgets/finance/transaction_row.dart`). The edit sheet says "Set automatically" and
+  explains the pick while the category is unchanged. Changing a row's type to a non-categorizable
+  one, pairing it as a transfer, deleting its category or restoring it into a missing category
+  clears both the category and the automatic mark.
+- Automatically categorized rows count as categorized, so they do not trigger the Home reminder.
 
 ## Stats tab
 
@@ -88,14 +117,15 @@ are a flat list. Rows have no dividers.
 
 ## Backup
 
-Categories and each transaction's category and note are backed up; see
+Categories, each transaction's category, note and automatic mark, and the learned rules are backed up; see
 [Backup & Restore](backup-restore.md).
 
 ## Constants (snapshot, verify in source)
 
 | Constant | Value | Source |
 |---|---|---|
-| Schema version | 14 | `lib/data/database.dart` |
+| Schema version | 15 | `lib/data/database.dart` |
+| Category key version (`kCategoryKeyVersion`) | 1 | `lib/services/categorization/category_key.dart` |
 | Popup flag | `app_meta` key `feature_popup_pending` | `lib/data/database.dart` |
 | Default categories (icon key) | Grocery (`shopping_cart`), Restaurants (`restaurant`), Shopping (`shopping_bag`), Bills & Fees (`receipt_long`), Transportation (`directions_car`), Entertainment (`movie`), Health (`local_hospital`), Donation (`volunteer_activism`) | `lib/theme/category_palette.dart` |
 | Fallback icon key | `category` | `lib/theme/category_palette.dart` |
