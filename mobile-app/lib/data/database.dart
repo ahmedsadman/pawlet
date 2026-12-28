@@ -19,6 +19,17 @@ class AppDatabase {
   static const String transactionsTable = 'transactions';
   static const String billsTable = 'bills';
 
+  /// A transaction with no category is never marked auto-categorised; every
+  /// write that clears `category_id` must also clear `category_auto`.
+  static const Map<String, Object?> clearedCategory = {
+    'category_id': null,
+    'category_auto': 0,
+  };
+
+  /// [clearedCategory] as an SQL `SET` fragment.
+  static const String clearedCategorySql =
+      'category_id = NULL, category_auto = 0';
+
   /// Key/value store for small operational metadata (e.g. the last prune time).
   static const String metaTable = 'app_meta';
 

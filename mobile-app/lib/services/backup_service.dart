@@ -190,7 +190,7 @@ class BackupService {
       }
       await txn.rawUpdate(
         'UPDATE ${AppDatabase.transactionsTable} '
-        'SET category_id = NULL, category_auto = 0 '
+        'SET ${AppDatabase.clearedCategorySql} '
         'WHERE category_id IS NOT NULL AND category_id NOT IN '
         '(SELECT id FROM ${AppDatabase.categoriesTable})',
       );
