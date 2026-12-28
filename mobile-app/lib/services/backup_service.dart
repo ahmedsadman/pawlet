@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:sqflite/sqflite.dart';
 
+import '../data/category_blocks.dart';
 import '../data/category_rules.dart';
 import '../data/database.dart';
 import '../data/settings_repository.dart';
@@ -19,8 +20,10 @@ class BackupFormatException implements Exception {
 /// Serializes all local data to a single JSON document and restores it.
 ///
 /// Scope: the four core SQLite tables, the optional pairing rejections, the
-/// expense categories, the learned category rules, plus user settings. Secrets
-/// (PIN, API key) live in SecureStore and are deliberately excluded. Restore is replace-all: existing rows are wiped and
+/// expense categories, the learned category rules, the blocked message
+/// templates, plus user settings. Secrets (PIN, API key) live in SecureStore
+/// and are deliberately excluded. Restore is replace-all: existing rows are
+/// wiped and
 /// the backup's rows are re-inserted with their original ids (so
 /// `transactions`/`bills` references stay intact), inside one DB transaction.
 /// User settings are applied *after* that transaction commits
@@ -31,6 +34,11 @@ class BackupFormatException implements Exception {
 /// was made with the current [kCategoryKeyVersion]; otherwise they are
 /// discarded and rebuilt from the restored transactions. The learning marker
 /// in `app_meta` is not backed up, so it is cleared on that path.
+///
+/// Blocked templates are replaced only when the backup carries them (an older
+/// backup keeps the device's current blocks) and are re-keyed from their
+/// stored messages when the backup's key version differs. Rules for blocked
+/// keys are purged at the end of the restore.
 class BackupService {
   BackupService({required this._db, required this._settings});
 
@@ -68,6 +76,9 @@ class BackupService {
     }
     database[AppDatabase.categoryRulesTable] = await _db.query(
       AppDatabase.categoryRulesTable,
+    );
+    database[AppDatabase.categoryBlocksTable] = await _db.query(
+      AppDatabase.categoryBlocksTable,
     );
     return jsonEncode({
       'pawlet_backup_version': backupVersion,
@@ -155,6 +166,26 @@ class BackupService {
         ? [for (final row in rawRules) (row as Map).cast<String, Object?>()]
         : const <Map<String, Object?>>[];
 
+    final rawBlocks = db[AppDatabase.categoryBlocksTable];
+    if (rawBlocks != null && rawBlocks is! List) {
+      throw BackupFormatException(
+        'Backup table "${AppDatabase.categoryBlocksTable}" is invalid.',
+      );
+    }
+    final List<BlockedTemplate>? blocks;
+    try {
+      blocks = rawBlocks == null
+          ? null
+          : [
+              for (final row in rawBlocks as List)
+                _parseBlock((row as Map).cast<String, Object?>()),
+            ];
+    } on TypeError {
+      throw BackupFormatException(
+        'Backup table "${AppDatabase.categoryBlocksTable}" is invalid.',
+      );
+    }
+
     await _db.transaction((txn) async {
       final batch = txn.batch();
       for (final table in [
@@ -188,6 +219,14 @@ class BackupService {
         // The learning pass below rebuilds the rules from the transactions.
         await clearCategoryLearningMarker(txn);
       }
+      if (blocks != null) {
+        final blockStore = CategoryBlocks(txn);
+        await blockStore.replaceAll(blocks);
+        if (root['category_key_version'] != kCategoryKeyVersion) {
+          await blockStore.rekey(categoryKey);
+        }
+      }
+      await CategoryBlocks(txn).purgeRules();
       await txn.rawUpdate(
         'UPDATE ${AppDatabase.transactionsTable} '
         'SET ${AppDatabase.clearedCategorySql} '
@@ -214,5 +253,17 @@ class BackupService {
     // The restored database is an older snapshot, so a "new messages only"
     // import from the old scan time would skip everything in between.
     await _settings.clearLastInboxScanAt();
+  }
+
+  static BlockedTemplate _parseBlock(Map<String, Object?> row) {
+    return BlockedTemplate(
+      key: row['key'] as String,
+      sender: row['sender'] as String,
+      content: row['content'] as String,
+      messageDate: DateTime.fromMillisecondsSinceEpoch(
+        row['message_date'] as int,
+      ),
+      createdAt: DateTime.fromMillisecondsSinceEpoch(row['created_at'] as int),
+    );
   }
 }
