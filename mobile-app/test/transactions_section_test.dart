@@ -542,6 +542,27 @@ void main() {
     expect(_blockButton(), findsNothing);
   });
 
+  testWidgets('a leftover auto row of a blocked template keeps the block '
+      'button', (tester) async {
+    final repo = await _openAutoSheet(
+      tester,
+      _autoSms(),
+      blocks: [_blockFor(_smsBody)],
+    );
+    expect(
+      find.text('Category was selected automatically based on previous data'),
+      findsOneWidget,
+    );
+    expect(find.text(_blockedNote), findsNothing);
+    await tester.tap(_blockButton());
+    await tester.pumpAndSettle();
+    expect(find.text(_blockedNote), findsOneWidget);
+    expect(find.text('Undo'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(repo.calls.single.blockTemplate, isTrue);
+  });
+
   testWidgets('the Blocked templates link opens the page', (tester) async {
     await _openAutoSheet(
       tester,

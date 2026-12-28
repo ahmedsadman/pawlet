@@ -364,6 +364,22 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
         ],
       );
     }
+    if (_showingAutoPick) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _AutoNote(
+            'Category was selected automatically based on previous data',
+            expand: true,
+          ),
+          TextButton.icon(
+            onPressed: () => _setBlockPending(true),
+            icon: const Icon(Icons.block, size: 16),
+            label: const Text("Don't auto-categorize messages like this"),
+          ),
+        ],
+      );
+    }
     if (_templateBlocked) {
       return Row(
         children: [
@@ -377,22 +393,6 @@ class _EditTransactionSheetState extends ConsumerState<EditTransactionSheet> {
               ),
             ),
             child: const Text('Blocked templates →'),
-          ),
-        ],
-      );
-    }
-    if (_showingAutoPick) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const _AutoNote(
-            'Category was selected automatically based on previous data',
-            expand: true,
-          ),
-          TextButton.icon(
-            onPressed: () => _setBlockPending(true),
-            icon: const Icon(Icons.block, size: 16),
-            label: const Text("Don't auto-categorize messages like this"),
           ),
         ],
       );
