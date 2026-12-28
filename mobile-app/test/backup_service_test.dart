@@ -745,12 +745,12 @@ void main() {
       (root['database'] as Map).remove(AppDatabase.categoryBlocksTable);
 
       final dst = await openTestDb();
-      await CategoryBlocks(dst).add(block('current'));
+      await CategoryBlocks(dst).add(block(categoryKey(content)!));
       await restore(dst, root);
 
       expect(
         [for (final b in await CategoryBlocks(dst).list()) b.key],
-        ['current'],
+        [categoryKey(content)],
       );
       await src.close();
       await dst.close();
@@ -782,6 +782,37 @@ void main() {
       await src.close();
       await dst.close();
     });
+
+    test(
+      'an older backup without blocks drops a rule for a blocked key',
+      () async {
+        final key = categoryKey(content)!;
+        final src = await openTestDb();
+        final cat = (await categoryIds(src)).first;
+        await CategoryRules(src).upsert(key, cat, nowMs: 5);
+        final root = await exported(src);
+        (root['database'] as Map).remove(AppDatabase.categoryBlocksTable);
+
+        final dst = await openTestDb();
+        await CategoryBlocks(dst).add(block(key));
+        await restore(dst, root);
+
+        expect(
+          await dst.query(
+            AppDatabase.categoryRulesTable,
+            where: 'key = ?',
+            whereArgs: [key],
+          ),
+          isEmpty,
+        );
+        expect(
+          [for (final b in await CategoryBlocks(dst).list()) b.key],
+          [key],
+        );
+        await src.close();
+        await dst.close();
+      },
+    );
 
     test(
       'invalid category_blocks fails validation before any change',
