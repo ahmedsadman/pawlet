@@ -1,8 +1,10 @@
 import 'package:sqflite/sqflite.dart';
 
+import '../../data/category_rules.dart';
 import '../../data/database.dart';
 import '../../models/finance/bank.dart';
 import '../../models/sms_record.dart';
+import '../categorization/category_key.dart';
 import '../classification/classifier.dart';
 import '../classification/sender_matcher.dart';
 import '../llm/llm_provider.dart';
@@ -80,6 +82,12 @@ class FinanceWriter {
 
     await _maybeUpdateBalance(db, bank, meta, record, currency);
 
+    int? categoryId;
+    if (meta.transactionType == 'expense') {
+      final key = categoryKey(record.content);
+      if (key != null) categoryId = await CategoryRules(db).lookup(key);
+    }
+
     await db.insert(AppDatabase.transactionsTable, {
       'message_id': record.id,
       'bank_id': bank?.id,
@@ -90,6 +98,8 @@ class FinanceWriter {
       'type': meta.transactionType,
       'date': record.timestamp,
       'created_at': _nowMs(),
+      'category_id': ?categoryId,
+      if (categoryId != null) 'category_auto': 1,
     });
     return true;
   }
