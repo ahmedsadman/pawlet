@@ -172,8 +172,6 @@ void main() {
       const Offset(0, -200),
     );
     expect(find.text('Use LLM for unknown messages'), findsNothing);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('turning the switch off asks first and Turn off confirms', (
