@@ -1146,6 +1146,83 @@ void main() {
       },
     );
 
+    Future<Object?> storedDate(Database db, int id) async => (await db.query(
+      'transactions',
+      where: 'id = ?',
+      whereArgs: [id],
+    )).single['date'];
+
+    test('updateTransaction moves a manual row to a new date', () async {
+      final db = await openTestDb();
+      final repo = FinanceRepository(db);
+      final id = await repo.insertManualTransaction(
+        amount: '5',
+        type: TxType.expense,
+        date: DateTime(2026, 5, 1, 9, 30),
+      );
+      await repo.updateTransaction(
+        id,
+        amount: '5',
+        type: TxType.expense,
+        note: null,
+        date: DateTime(2026, 4, 20, 9, 30),
+      );
+      expect(
+        await storedDate(db, id),
+        DateTime(2026, 4, 20, 9, 30).millisecondsSinceEpoch,
+      );
+      await db.close();
+    });
+
+    test('updateTransaction never changes an SMS row\'s date', () async {
+      final db = await openTestDb();
+      final m = await insertSms(db, sender: 'A', ts: 1);
+      final id = await insertTx(
+        db,
+        messageId: m,
+        amount: '50',
+        type: 'expense',
+        date: DateTime(2026, 1, 1),
+      );
+      final repo = FinanceRepository(db);
+      await repo.updateTransaction(
+        id,
+        amount: '60',
+        type: TxType.expense,
+        note: null,
+        date: DateTime(2025, 6, 1),
+      );
+      final row = (await db.query(
+        'transactions',
+        where: 'id = ?',
+        whereArgs: [id],
+      )).single;
+      expect(row['date'], DateTime(2026, 1, 1).millisecondsSinceEpoch);
+      expect(_n(row['normalized_amount'] as String), 60);
+      await db.close();
+    });
+
+    test('updateTransaction without a date keeps the stored date', () async {
+      final db = await openTestDb();
+      final repo = FinanceRepository(db);
+      final id = await repo.insertManualTransaction(
+        amount: '5',
+        type: TxType.expense,
+        date: DateTime(2026, 5, 1),
+      );
+      await repo.updateTransaction(
+        id,
+        amount: '7',
+        type: TxType.expense,
+        note: null,
+      );
+      expect(
+        await storedDate(db, id),
+        DateTime(2026, 5, 1).millisecondsSinceEpoch,
+      );
+      await db.close();
+    });
+
     test(
       'updateTransaction clears category when a bank-less row becomes income',
       () async {

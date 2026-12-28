@@ -399,18 +399,21 @@ class FinanceRepository {
     return trimmed;
   }
 
-  /// Updates a transaction's amount, type, category and note. The category is
-  /// dropped when the (new type, row origin) can't carry one. [note] is
-  /// required so no caller wipes it by omission: it is trimmed, blank or null
-  /// clears it, and one over [kNoteMaxLength] throws [ArgumentError] before
-  /// any write. Aggregates recompute from stored rows, so callers should
-  /// refresh the finance providers afterwards.
+  /// Updates a transaction's amount, type, category, note and (manual rows
+  /// only) date. The category is dropped when the (new type, row origin)
+  /// can't carry one. [note] is required so no caller wipes it by omission:
+  /// it is trimmed, blank or null clears it, and one over [kNoteMaxLength]
+  /// throws [ArgumentError] before any write. A non-null [date] moves a manual
+  /// row (no backing SMS) to that date and is ignored for SMS rows.
+  /// Aggregates recompute from stored rows, so callers should refresh the
+  /// finance providers afterwards.
   Future<void> updateTransaction(
     int id, {
     required String amount,
     required TxType type,
     int? categoryId,
     required String? note,
+    DateTime? date,
   }) async {
     final cleanNote = _cleanNote(note);
     final rows = await _db.query(
@@ -420,9 +423,10 @@ class FinanceRepository {
       whereArgs: [id],
     );
     if (rows.isEmpty) return;
+    final messageId = rows.first['message_id'] as int?;
     final ok = isCategorizable(
       type: type,
-      messageId: rows.first['message_id'] as int?,
+      messageId: messageId,
       bankId: rows.first['bank_id'] as int?,
     );
     await _db.update(
@@ -432,6 +436,9 @@ class FinanceRepository {
         'type': type.value,
         'category_id': ok ? categoryId : null,
         'note': cleanNote,
+        // An SMS row's date comes from its message and never changes.
+        if (date != null && messageId == null)
+          'date': date.millisecondsSinceEpoch,
       },
       where: 'id = ?',
       whereArgs: [id],
