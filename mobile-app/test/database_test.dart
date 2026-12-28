@@ -82,7 +82,7 @@ void main() {
     // version pair it has no branch for, so a bump that forgets its branch
     // ships a database the app queries with the wrong schema and no failing
     // test. Update this only together with the branch and its parity test.
-    expect(AppDatabase.version, 14);
+    expect(AppDatabase.version, 15);
   });
 
   test('schema creates all tables', () async {
@@ -1503,5 +1503,117 @@ void main() {
         await db.close();
       });
     }
+  });
+
+  // v14 is v13 plus the Restaurants and Shopping defaults, inserted by hand
+  // because onUpgrade is cumulative.
+  Future<Database> openV14() async {
+    final db = await openV13();
+    final next =
+        ((await db.rawQuery(
+              'SELECT MAX(sort_order) AS m FROM categories',
+            )).first['m']
+            as int) +
+        1;
+    await db.insert('categories', {
+      'name': 'Restaurants',
+      'color': 0xFFF0C6C6,
+      'icon': 'restaurant',
+      'sort_order': next,
+      'created_at': 0,
+    });
+    await db.insert('categories', {
+      'name': 'Shopping',
+      'color': 0xFFEED49F,
+      'icon': 'shopping_bag',
+      'sort_order': next + 1,
+      'created_at': 0,
+    });
+    return db;
+  }
+
+  group('category learning migration (v14 -> v15)', () {
+    test('fresh schema has category_auto defaulting to 0 and an empty '
+        'category_rules', () async {
+      final db = await openTestDb();
+      final id = await db.insert('transactions', {
+        'normalized_amount': '10',
+        'normalized_currency': 'BDT',
+        'type': 'debit',
+        'date': 1,
+        'created_at': 1,
+      });
+      final row = (await db.query(
+        'transactions',
+        where: 'id = ?',
+        whereArgs: [id],
+      )).single;
+      expect(row['category_auto'], 0);
+      expect(await _tableNames(db), contains('category_rules'));
+      expect(await db.query('category_rules'), isEmpty);
+      await db.close();
+    });
+
+    test('preserves categorised transactions, which stay user-owned', () async {
+      final db = await openV14();
+      // Raw insert: insertTx writes category_auto, which a v14 db lacks.
+      final id = await db.insert('transactions', {
+        'normalized_amount': '10',
+        'normalized_currency': 'BDT',
+        'type': 'debit',
+        'date': 1,
+        'created_at': 1,
+        'category_id': 3,
+      });
+
+      await AppDatabase.onUpgrade(db, 14, 15);
+
+      final row = (await db.query(
+        'transactions',
+        where: 'id = ?',
+        whereArgs: [id],
+      )).single;
+      expect(row['category_id'], 3);
+      expect(row['category_auto'], 0);
+      expect(await db.query('category_rules'), isEmpty);
+      expect(
+        await readMetaInt(db, AppDatabase.categoryLearningVersionKey),
+        isNull,
+      );
+      await db.close();
+    });
+
+    test('lands on the same shape as a fresh v15 create', () async {
+      final migrated = await openV14();
+      await AppDatabase.onUpgrade(migrated, 14, 15);
+      final fresh = await openTestDb();
+
+      expect(await _tableNames(migrated), await _tableNames(fresh));
+      for (final table in const [
+        'sms_records',
+        'banks',
+        'transactions',
+        'bills',
+        'app_meta',
+        'model_stats',
+        'heartbeat_days',
+        'pairing_rejections',
+        'categories',
+        'category_rules',
+      ]) {
+        expect(
+          await _columnSpecs(migrated, table),
+          await _columnSpecs(fresh, table),
+          reason: 'columns of $table drifted from a fresh create',
+        );
+        expect(
+          await _indexDdl(migrated, table),
+          await _indexDdl(fresh, table),
+          reason: 'indexes of $table drifted from a fresh create',
+        );
+      }
+      await migrated.close();
+      await fresh.close();
+    });
   });
 }
