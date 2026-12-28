@@ -207,7 +207,7 @@ class BackupService {
       }
     });
 
-    await runCategoryLearningPass(_db);
+    await runCategoryLearningPassSafely(_db);
 
     final settings = root['settings'];
     await _settings.importAll(

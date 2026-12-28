@@ -13,8 +13,6 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support/db_test_helpers.dart';
 
-Map<String, Object?> _oldRoot = {};
-
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
@@ -126,6 +124,33 @@ void main() {
     expect(() => svc.importJson(bad), throwsA(isA<BackupFormatException>()));
     await db.close();
   });
+
+  test(
+    'a failing learning pass does not fail the restore or skip settings',
+    () async {
+      final prefs = await settings({'tx_sort': 'amount'});
+      final db = await openTestDb();
+      // Makes the learning pass fail when it records its marker.
+      await db.execute(
+        'CREATE TRIGGER fail_marker BEFORE INSERT ON ${AppDatabase.metaTable} '
+        "BEGIN SELECT RAISE(ABORT, 'busy'); END",
+      );
+      final json = jsonEncode({
+        'pawlet_backup_version': 1,
+        'database': {
+          AppDatabase.smsTable: <Object?>[],
+          AppDatabase.banksTable: <Object?>[],
+          AppDatabase.transactionsTable: <Object?>[],
+          AppDatabase.billsTable: <Object?>[],
+        },
+      });
+
+      await BackupService(db: db, settings: prefs).importJson(json);
+
+      expect(prefs.txSort, isNull);
+      await db.close();
+    },
+  );
 
   test('clears settings when the backup omits the settings section', () async {
     final prefs = await settings({
@@ -542,7 +567,8 @@ void main() {
       await src.close();
     });
 
-    Future<(Database, int, String)> staleDbAndOldBackup() async {
+    Future<(Database, int, String, Map<String, Object?>)>
+    staleDbAndOldBackup() async {
       final src = await openTestDb();
       final cat = await firstCategory(src);
       const content = 'Purchase BDT 10.00 at SHOP';
@@ -568,14 +594,13 @@ void main() {
         kCategoryKeyVersion,
       );
       addTearDown(dst.close);
-      _oldRoot = root;
-      return (dst, cat, categoryKey(content)!);
+      return (dst, cat, categoryKey(content)!, root);
     }
 
     test('a backup without rules clears current rules and rebuilds them '
         'from restored transactions', () async {
-      final (dst, cat, key) = await staleDbAndOldBackup();
-      await restore(dst, _oldRoot);
+      final (dst, cat, key, oldRoot) = await staleDbAndOldBackup();
+      await restore(dst, oldRoot);
 
       final rules = CategoryRules(dst);
       expect(await rules.lookup('stale'), isNull);
@@ -588,12 +613,12 @@ void main() {
 
     test('a backup with an older key version is treated as having no '
         'rules', () async {
-      final (dst, cat, key) = await staleDbAndOldBackup();
-      _oldRoot['category_key_version'] = kCategoryKeyVersion - 1;
-      (_oldRoot['database'] as Map)[AppDatabase.categoryRulesTable] = [
+      final (dst, cat, key, oldRoot) = await staleDbAndOldBackup();
+      oldRoot['category_key_version'] = kCategoryKeyVersion - 1;
+      (oldRoot['database'] as Map)[AppDatabase.categoryRulesTable] = [
         {'key': 'old', 'category_id': cat, 'updated_at': 1},
       ];
-      await restore(dst, _oldRoot);
+      await restore(dst, oldRoot);
 
       final rules = CategoryRules(dst);
       expect(await rules.lookup('old'), isNull);
